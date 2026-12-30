@@ -43,6 +43,12 @@ private val MAX_SCROLL_PER_FRAME = 12.dp
 private val SLACK = 4.dp
 
 /**
+ * Felt when an item goes past another. Android plays a click for this one. The types made for ticks,
+ * such as SegmentTick, play a weaker effect that is easy to miss.
+ */
+internal val PASSING_FEEDBACK = HapticFeedbackType.VirtualKey
+
+/**
  * Dragging the items of a column into another order, inside a page that scrolls.
  *
  * The dragged item follows the finger and the others make room. Nothing changes in the list itself
@@ -119,7 +125,7 @@ internal class Reordering(
         offset = moved.coerceIn(tops.first() - tops[index], bottoms.last() - bottoms[index])
         val previous = target
         target = previous.coerceIn(placeAt(index, offset - slack), placeAt(index, offset + slack))
-        repeat(abs(target - previous)) { haptics.performHapticFeedback(HapticFeedbackType.SegmentTick) }
+        repeat(abs(target - previous)) { haptics.performHapticFeedback(PASSING_FEEDBACK) }
     }
 
     /** An item changes places when the dragged one covers more than half of it. */

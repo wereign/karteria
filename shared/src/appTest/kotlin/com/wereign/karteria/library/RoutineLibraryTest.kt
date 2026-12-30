@@ -325,7 +325,7 @@ class RoutineLibraryTest : LibraryTest() {
         library(LibraryTab.Routines) {
             edit("Push day")
             val pulse = HapticFeedbackType.GestureThresholdActivate
-            val tick = HapticFeedbackType.SegmentTick
+            val tick = HapticFeedbackType.VirtualKey
             val dp = density.density
             val grip = onNodeWithContentDescription("Reorder Push-up, 3 of 3").performScrollTo()
             waitForIdle()

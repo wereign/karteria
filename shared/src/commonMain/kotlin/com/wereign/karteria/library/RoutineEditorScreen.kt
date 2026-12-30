@@ -48,7 +48,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -320,7 +319,7 @@ private fun Grip(name: String, index: Int, ids: List<String>, reordering: Reorde
     fun moveBy(step: Int): Boolean {
         if (index + step !in ids.indices) return false
         onMove(index, index + step)
-        haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+        haptics.performHapticFeedback(PASSING_FEEDBACK)
         return true
     }
 
