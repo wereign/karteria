@@ -28,8 +28,7 @@ internal fun RoutineExercise.target(unit: WeightUnit): String {
 
 /** For example "Rest 1:30". */
 internal val RoutineExercise.rest: String
-    get() {
-        val seconds = restSeconds ?: 0
-        if (seconds == 0) return "No rest timer"
-        return "Rest ${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
-    }
+    get() = restSeconds?.takeIf { it > 0 }?.let { "Rest ${minutes(it)}" } ?: "No rest timer"
+
+/** For example "1:30". */
+internal fun minutes(seconds: Int): String = "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"

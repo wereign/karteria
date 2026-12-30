@@ -131,6 +131,8 @@ class RoutineLibraryTest : LibraryTest() {
         library(LibraryTab.Routines) {
             edit("Push day")
             onNodeWithText("3 exercises · 9 sets").assertIsDisplayed()
+            input("Rest after Bench press").assertTextEquals("1:30")
+            onNodeWithText("BW").assertExists()
             replaceText("Name", "Press day")
             replaceText("Description", "Light")
             replaceText("Sets of Bench press", "5")
@@ -179,7 +181,8 @@ class RoutineLibraryTest : LibraryTest() {
                 input("$label Bench press").performTextClearance()
             }
             input("Name").performScrollTo().performClick()
-            input("Sets of Bench press").assertTextEquals("1", "Sets", includeEditableText = true)
+            input("Sets of Bench press").assertTextEquals("1")
+            input("Rest after Bench press").assertTextEquals("Off")
             val bench = saved().exercisesOf(push).first()
             assertEquals(listOf(1, 1, 0), listOf(bench.targetSets, bench.targetReps, bench.restSeconds))
             assertNull(bench.targetWeight)
@@ -302,7 +305,7 @@ class RoutineLibraryTest : LibraryTest() {
         library(LibraryTab.Routines) {
             edit("Push day")
             val grip = onNodeWithContentDescription("Reorder Push-up, 3 of 3").performScrollTo()
-            val distance = with(density) { 400.dp.toPx() }
+            val distance = with(density) { 800.dp.toPx() }
             grip.performTouchInput {
                 down(center)
                 repeat(20) { moveBy(Offset(0f, -distance / 20)) }
@@ -327,7 +330,9 @@ class RoutineLibraryTest : LibraryTest() {
             val pulse = HapticFeedbackType.GestureThresholdActivate
             val tick = HapticFeedbackType.VirtualKey
             val dp = density.density
-            val grip = onNodeWithContentDescription("Reorder Push-up, 3 of 3").performScrollTo()
+            // To the end of the page, so the card is not at an edge, where the page scrolls by itself.
+            onNodeWithText("Archive").performScrollTo()
+            val grip = onNodeWithContentDescription("Reorder Push-up, 3 of 3")
             waitForIdle()
             fun feels(expected: List<HapticFeedbackType>) {
                 waitForIdle()
@@ -337,7 +342,7 @@ class RoutineLibraryTest : LibraryTest() {
             /** Moves slowly, stopping as soon as something is felt, and returns how far that was. */
             fun moveUntilFelt(step: Float): Float {
                 var moved = 0f
-                while (felt.isEmpty() && moved < 400 * dp) {
+                while (felt.isEmpty() && moved < 1200 * dp) {
                     grip.performTouchInput { moveBy(Offset(0f, step)) }
                     moved += abs(step)
                 }
@@ -372,7 +377,7 @@ class RoutineLibraryTest : LibraryTest() {
             // The next drag starts afresh, and dropping is silent.
             grip.performTouchInput {
                 down(center)
-                repeat(20) { moveBy(Offset(0f, -20 * dp)) }
+                repeat(40) { moveBy(Offset(0f, -20 * dp)) }
                 up()
             }
             waitFor("Reorder Push-up, 1 of 3")

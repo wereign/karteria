@@ -1,11 +1,8 @@
 package com.wereign.karteria.library
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,65 +13,40 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.wereign.karteria.data.Equipment
-import com.wereign.karteria.data.Exercise
 import com.wereign.karteria.data.Routine
-import com.wereign.karteria.data.RoutineExercise
 import com.wereign.karteria.ui.ExerciseFigure
-import com.wereign.karteria.ui.IconAction
 import com.wereign.karteria.ui.KarteriaIcons
 import com.wereign.karteria.ui.KarteriaTheme
 import com.wereign.karteria.ui.Labeled
@@ -88,9 +60,6 @@ import com.wereign.karteria.ui.WideButton
 import com.wereign.karteria.ui.focusOutline
 import com.wereign.karteria.ui.onColor
 import com.wereign.karteria.ui.shrinkWhenPressed
-import com.wereign.karteria.ui.tabular
-import com.wereign.karteria.weight.Weight
-import com.wereign.karteria.weight.WeightUnit
 import kotlinx.coroutines.flow.first
 
 private val CARD_GAP = 12.dp
@@ -167,7 +136,7 @@ internal fun RoutineEditorScreen(
                     val exercise = library.exercise(item.exerciseId) ?: return@forEachIndexed
                     key(item.id) {
                         ExerciseCard(
-                            exercise, item, index, ids, library.settings.weightUnit, reordering,
+                            exercise, item, index, ids, library.settings.weightUnit, routine.visibleColor(), reordering,
                             onChange = editor::change,
                             onRemove = { editor.remove(item) },
                             onMove = editor::move,
@@ -249,176 +218,5 @@ private fun Modifier.dashedBorder(color: Color) = drawBehind {
         size = Size(size.width - width, size.height - width),
         cornerRadius = CornerRadius(24.dp.toPx() - width / 2),
         style = Stroke(width, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx()))),
-    )
-}
-
-@Composable
-private fun ExerciseCard(
-    exercise: Exercise,
-    item: RoutineExercise,
-    index: Int,
-    ids: List<String>,
-    unit: WeightUnit,
-    reordering: Reordering,
-    onChange: (RoutineExercise) -> Unit,
-    onRemove: () -> Unit,
-    onMove: (from: Int, to: Int) -> Unit,
-) {
-    val colors = KarteriaTheme.colors
-    val isDragged = reordering.dragged == index
-    Column(
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = Modifier
-            .reorderable(reordering, item.id, index)
-            .fillMaxWidth()
-            .clip(Shapes.card)
-            .background(colors.card)
-            .then(if (isDragged) Modifier.border(2.dp, colors.strongLine, Shapes.card) else Modifier)
-            .padding(top = 10.dp, bottom = 12.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
-            Grip(exercise.name, index, ids, reordering, onMove)
-            Column(Modifier.weight(1f)) {
-                SectionTitle(exercise.name)
-                MutedText(exercise.primaryMuscles.names())
-            }
-            IconAction(KarteriaIcons.Delete, "Remove ${exercise.name}", onRemove, tint = colors.muted)
-        }
-        Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val tile = Modifier.weight(1f)
-            NumberTile(
-                "Sets", "Sets of ${exercise.name}", "${item.targetSets}", wholeNumber(2),
-                { onChange(item.copy(targetSets = it.atLeastOne())) }, tile,
-            )
-            NumberTile(
-                "Reps", "Reps of ${exercise.name}", "${item.targetReps}", wholeNumber(3),
-                { onChange(item.copy(targetReps = it.atLeastOne())) }, tile,
-            )
-            NumberTile(
-                if (exercise.equipment == Equipment.Bodyweight) "Added ${unit.symbol}" else "Weight (${unit.symbol})",
-                "Weight of ${exercise.name}", item.targetWeight?.format(unit).orEmpty(), weightNumber,
-                { onChange(item.copy(targetWeight = Weight.parse(it, unit))) }, tile, KeyboardType.Decimal,
-            )
-            NumberTile(
-                "Rest (sec)", "Rest after ${exercise.name}", "${item.restSeconds ?: 0}", wholeNumber(4),
-                { onChange(item.copy(restSeconds = it.toIntOrNull() ?: 0)) }, tile,
-            )
-        }
-    }
-}
-
-private fun wholeNumber(digits: Int) = Regex("[0-9]{0,$digits}")
-private val weightNumber = Regex("[0-9]{0,5}([.,][0-9]{0,2})?")
-private fun String.atLeastOne() = (toIntOrNull() ?: 1).coerceAtLeast(1)
-
-@Composable
-private fun Grip(name: String, index: Int, ids: List<String>, reordering: Reordering, onMove: (Int, Int) -> Unit) {
-    val interactions = remember { MutableInteractionSource() }
-    val haptics = LocalHapticFeedback.current
-
-    fun moveBy(step: Int): Boolean {
-        if (index + step !in ids.indices) return false
-        onMove(index, index + step)
-        haptics.performHapticFeedback(PASSING_FEEDBACK)
-        return true
-    }
-
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .size(44.dp)
-            .focusOutline(interactions, RoundedCornerShape(12.dp))
-            .semantics {
-                contentDescription = "Reorder $name, ${index + 1} of ${ids.size}"
-                customActions = buildList {
-                    if (index > 0) add(CustomAccessibilityAction("Move up") { moveBy(-1) })
-                    if (index < ids.lastIndex) add(CustomAccessibilityAction("Move down") { moveBy(1) })
-                }
-            }
-            .onKeyEvent { event ->
-                if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
-                when (event.key) {
-                    Key.DirectionUp -> moveBy(-1)
-                    Key.DirectionDown -> moveBy(1)
-                    else -> false
-                }
-            }
-            .focusable(interactionSource = interactions)
-            .dragHandle(reordering, index, ids, onMove),
-    ) {
-        Icon(KarteriaIcons.Grip, contentDescription = null, tint = KarteriaTheme.colors.muted)
-    }
-}
-
-/**
- * A number with its name above it. Tapping anywhere on the tile selects the number, so typing
- * replaces it. While typing it may be empty or unfinished, and afterwards it shows what was saved.
- */
-@Composable
-private fun NumberTile(
-    label: String,
-    description: String,
-    number: String,
-    allowed: Regex,
-    onChange: (String) -> Unit,
-    modifier: Modifier,
-    keyboard: KeyboardType = KeyboardType.Number,
-) {
-    val colors = KarteriaTheme.colors
-    val style = KarteriaTheme.type.body.tabular.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-    var typed by remember { mutableStateOf<TextFieldValue?>(null) }
-    val interactions = remember { MutableInteractionSource() }
-    val pressed by interactions.collectIsPressedAsState()
-    if (typed != null) {
-        LaunchedEffect(Unit) {
-            // The tap or click that gives focus also places the cursor, so select once it is over.
-            snapshotFlow { pressed }.first { !it }
-            withFrameNanos { }
-            typed = typed?.let { it.copy(selection = TextRange(0, it.text.length)) }
-        }
-    }
-    BasicTextField(
-        value = typed ?: TextFieldValue(number),
-        onValueChange = { new ->
-            if (allowed.matches(new.text)) {
-                val isChanged = new.text != (typed?.text ?: number)
-                typed = new
-                if (isChanged) onChange(new.text)
-            }
-        },
-        singleLine = true,
-        textStyle = style.copy(color = colors.ink),
-        cursorBrush = SolidColor(colors.ink),
-        keyboardOptions = KeyboardOptions(keyboardType = keyboard, imeAction = ImeAction.Next),
-        interactionSource = interactions,
-        modifier = modifier
-            .onFocusChanged { typed = if (it.isFocused) typed ?: TextFieldValue(number) else null }
-            .semantics { contentDescription = description },
-        decorationBox = { field ->
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-                modifier = Modifier
-                    .clip(Shapes.input)
-                    .background(colors.raisedCard)
-                    .then(if (typed != null) Modifier.border(2.dp, colors.ink, Shapes.input) else Modifier)
-                    .padding(start = 2.dp, top = 9.dp, end = 2.dp, bottom = 9.dp),
-            ) {
-                // Shrinks rather than losing its end, which is where the unit is.
-                BasicText(
-                    label,
-                    style = KarteriaTheme.type.secondary.copy(color = colors.muted, fontWeight = FontWeight.Medium),
-                    maxLines = 1,
-                    softWrap = false,
-                    autoSize = TextAutoSize.StepBased(minFontSize = 6.sp, maxFontSize = 13.sp, stepSize = 0.5.sp),
-                    // The same height at any size, so the numbers stay level.
-                    modifier = Modifier.height(with(LocalDensity.current) { 16.sp.toDp() }).wrapContentHeight(),
-                )
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    if ((typed?.text ?: number).isEmpty()) Text("–", color = colors.muted, style = style)
-                    field()
-                }
-            }
-        },
     )
 }

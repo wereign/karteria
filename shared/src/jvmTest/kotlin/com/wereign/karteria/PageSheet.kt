@@ -106,7 +106,7 @@ class PageSheet {
         picture("routine-edit-typing")
         onNodeWithContentDescription("Reorder Lateral raise, 3 of 4").performScrollTo().performTouchInput {
             down(center)
-            repeat(10) { moveBy(Offset(0f, -30f)) }
+            repeat(12) { moveBy(Offset(0f, -30f)) }
         }
         picture("routine-edit-dragging")
         onNodeWithContentDescription("Reorder Lateral raise, 3 of 4").performTouchInput { up() }
