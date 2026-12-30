@@ -5,6 +5,8 @@ import androidx.room3.ColumnTypeConverters
 import androidx.room3.ConstructedBy
 import androidx.room3.Dao
 import androidx.room3.Database
+import androidx.room3.Insert
+import androidx.room3.OnConflictStrategy
 import androidx.room3.Query
 import androidx.room3.RoomDatabase
 import androidx.room3.RoomDatabaseConstructor
@@ -64,6 +66,9 @@ internal interface KarteriaDao {
     @Upsert suspend fun upsert(workoutExercise: WorkoutExercise)
     @Upsert suspend fun upsert(set: WorkoutSet)
     @Upsert suspend fun upsert(settings: Settings)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addMissing(exercises: List<Exercise>)
 
     @Query("SELECT * FROM exercise WHERE id = :id")
     suspend fun exercise(id: String): Exercise?

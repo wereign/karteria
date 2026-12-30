@@ -246,6 +246,38 @@ class KarteriaStoreTest {
     }
 
     @Test
+    fun aNewInstallGetsTheStarterExercisesOnce() = runBlocking {
+        store.addStarterExercises()
+        restart()
+        val seeded = store.exercises.first()
+        assertEquals(starterExercises.toSet(), seeded.toSet())
+
+        clock.time = start + 1.hours
+        store.addStarterExercises()
+        restart()
+        assertEquals(seeded, store.exercises.first())
+    }
+
+    @Test
+    fun seedingAgainKeepsEditedArchivedAndDeletedExercises() = runBlocking {
+        store.addStarterExercises()
+        val (first, second, third) = starterExercises
+        val edited = store.save(first.copy(name = "Flat bench"))
+        val archived = store.save(second.copy(archived = true))
+        store.deleteExercise(third.id)
+        val deleted = store.exercise(third.id)
+
+        store.addStarterExercises()
+        restart()
+
+        assertEquals(edited, store.exercise(first.id))
+        assertEquals(archived, store.exercise(second.id))
+        assertEquals(deleted, store.exercise(third.id))
+        assertTrue(assertNotNull(deleted).deleted)
+        assertEquals(starterExercises.size - 1, store.exercises.first().size)
+    }
+
+    @Test
     fun invalidRecordsAreRejected() {
         assertFailsWith<IllegalArgumentException> { bench.copy(primaryMuscles = emptyList()) }
         assertFailsWith<IllegalArgumentException> { push.copy(color = "red") }

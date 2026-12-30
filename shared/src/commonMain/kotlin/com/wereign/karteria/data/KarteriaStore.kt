@@ -69,6 +69,12 @@ class KarteriaStore internal constructor(
         settings.copy(updatedAt = changeTime(dao.settings(settings.id))).also { dao.upsert(it) }
     }
 
+    /**
+     * Adds the starter exercises this device has never had. Edited, archived and deleted ones still
+     * have their row, so they are left alone. Safe to call at every start.
+     */
+    suspend fun addStarterExercises() = dao.addMissing(starterExercises)
+
     /** Past workouts and routines keep pointing at the exercise, which can still be looked up by ID. */
     suspend fun deleteExercise(id: String) = dao.deleteExercise(id, now())
 
