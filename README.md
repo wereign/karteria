@@ -52,6 +52,8 @@ Or, with USB debugging on and the phone plugged in, build and install it:
 .\gradlew.bat :androidApp:installDebug
 ```
 
+In Android Studio, pick the "Android app" run configuration. It opens the activity directly, so it works whichever launcher icon is on. The automatic `androidApp` one fails after "Keep the icon red" is turned off, because it opens the entry that was turned off.
+
 ## App icon
 
 `icon/karteria.svg` is the original drawing. After changing it, render the Windows files and copy them into place:

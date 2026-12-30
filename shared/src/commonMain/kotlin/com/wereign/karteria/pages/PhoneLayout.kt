@@ -23,6 +23,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -45,6 +46,7 @@ import com.wereign.karteria.ui.shrinkWhenPressed
 @Composable
 fun PhoneLayout(
     navController: NavHostController = rememberNavController(),
+    startPage: Page = Page.Workout,
     pageContent: @Composable (Page) -> Unit = { PageContent(it) },
 ) {
     val current by navController.currentBackStackEntryAsState()
@@ -73,6 +75,9 @@ fun PhoneLayout(
         }
         NavigationBar(selected, onSelect = navController::open)
     }
+
+    // Opened on top of Workout, so back still goes there.
+    LaunchedEffect(Unit) { if (startPage != Page.Workout) navController.open(startPage) }
 }
 
 /** Keeps only Workout underneath, and saves the state of the page being left. */

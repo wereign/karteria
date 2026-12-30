@@ -14,6 +14,7 @@ import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
 import com.wereign.karteria.data.Theme
 import com.wereign.karteria.pages.Page
+import com.wereign.karteria.pages.PageContent
 import com.wereign.karteria.pages.PhoneLayout
 import com.wereign.karteria.ui.KarteriaTheme
 import java.io.File
@@ -24,13 +25,18 @@ import org.jetbrains.skia.Image
 /** Renders every page at phone size to build/look, for checking by eye. */
 @OptIn(ExperimentalTestApi::class)
 class PageSheet {
+    private val icon = object : LauncherIcon {
+        override val staysRed = true
+        override fun change(staysRed: Boolean) = Unit
+    }
+
     @Test
     fun renderEveryPageInBothThemes() {
         for (theme in listOf(Theme.Dark, Theme.Light)) {
             runDesktopComposeUiTest(width = 720, height = 1560) {
                 setContent {
                     CompositionLocalProvider(LocalDensity provides Density(2f)) {
-                        KarteriaTheme(theme) { PhoneLayout() }
+                        KarteriaTheme(theme) { PhoneLayout { PageContent(it, icon) } }
                     }
                 }
                 for (page in Page.entries) {

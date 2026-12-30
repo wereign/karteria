@@ -8,13 +8,34 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:theme="@style/Theme.Karteria">
         <activity
+            android:name=".KarteriaActivity"
+            android:exported="true" />
+
+        <!--
+            The two launcher entries, for "Keep the icon red" on the Account page. One is on at a time.
+            Home screen shortcuts point at these names, so renaming one removes people's shortcuts.
+        -->
+        <activity-alias
             android:name=".MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:targetActivity=".KarteriaActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
+        <activity-alias
+            android:name=".ThemedIcon"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_themed"
+            android:roundIcon="@mipmap/ic_launcher_themed"
+            android:targetActivity=".KarteriaActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
     </application>
 
 </manifest>

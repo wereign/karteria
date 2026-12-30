@@ -71,7 +71,7 @@ fun KarteriaTheme(theme: Theme = Theme.Dark, content: @Composable () -> Unit) {
 @Composable
 private fun karteriaType(): KarteriaType {
     val headings = archivo(width = 125f, FontWeight.Bold, FontWeight.ExtraBold)
-    val text = archivo(width = 100f, FontWeight.Normal, FontWeight.Bold)
+    val text = archivo(width = 100f, FontWeight.Normal, FontWeight.SemiBold, FontWeight.Bold)
     return KarteriaType(
         h1 = TextStyle(
             fontFamily = headings,

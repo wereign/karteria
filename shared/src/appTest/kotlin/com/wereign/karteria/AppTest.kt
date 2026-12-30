@@ -96,6 +96,18 @@ class AppTest {
     }
 
     @Test
+    fun canStartOnAnotherPageWithWorkoutBehindIt() = runComposeUiTest {
+        lateinit var navController: NavHostController
+        setContent {
+            navController = rememberNavController()
+            KarteriaTheme { PhoneLayout(navController, startPage = Page.Account) }
+        }
+        tab(Page.Account).assertIsSelected()
+        runOnIdle { assertTrue(navController.popBackStack()) }
+        tab(Page.Workout).assertIsSelected()
+    }
+
+    @Test
     fun everyTabKeepsItsState() = runComposeUiTest {
         setContent {
             KarteriaTheme {

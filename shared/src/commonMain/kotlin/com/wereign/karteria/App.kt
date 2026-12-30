@@ -5,6 +5,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import com.wereign.karteria.data.KarteriaStore
+import com.wereign.karteria.pages.Page
+import com.wereign.karteria.pages.PageContent
 import com.wereign.karteria.pages.PhoneLayout
 import com.wereign.karteria.ui.KarteriaTheme
 
@@ -12,7 +14,12 @@ const val APP_NAME = "kartería"
 
 /** [onDarkChange] is told whether the app is dark, at the start and whenever that changes. */
 @Composable
-fun App(store: KarteriaStore, onDarkChange: (Boolean) -> Unit = {}) {
+fun App(
+    store: KarteriaStore,
+    icon: LauncherIcon? = null,
+    startPage: Page = Page.Workout,
+    onDarkChange: (Boolean) -> Unit = {},
+) {
     LaunchedEffect(store) { store.addStarterExercises() }
 
     // Draw nothing until the settings are read, so the app never flashes in the wrong theme.
@@ -22,6 +29,6 @@ fun App(store: KarteriaStore, onDarkChange: (Boolean) -> Unit = {}) {
     KarteriaTheme(theme) {
         val isDark = KarteriaTheme.colors.isDark
         LaunchedEffect(isDark) { onDarkChange(isDark) }
-        PhoneLayout()
+        PhoneLayout(startPage = startPage) { page -> PageContent(page, icon) }
     }
 }

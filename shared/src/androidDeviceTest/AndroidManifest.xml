@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Stand-ins for the app's two launcher entries, without the LAUNCHER category so no icon appears. -->
+    <application>
+        <activity android:name="android.app.Activity" />
+        <activity-alias
+            android:name="com.wereign.karteria.test.Red"
+            android:targetActivity="android.app.Activity" />
+        <activity-alias
+            android:name="com.wereign.karteria.test.Themed"
+            android:enabled="false"
+            android:targetActivity="android.app.Activity" />
+    </application>
+
+</manifest>
