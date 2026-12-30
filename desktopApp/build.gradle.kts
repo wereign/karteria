@@ -26,5 +26,10 @@ kotlin {
 compose.desktop {
     application {
         mainClass = "com.wereign.karteria.MainKt"
+        nativeDistributions {
+            windows {
+                iconFile = rootProject.file("icon/karteria.ico")
+            }
+        }
     }
 }

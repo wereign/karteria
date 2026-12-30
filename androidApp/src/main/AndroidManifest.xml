@@ -3,8 +3,10 @@
 
     <application
         android:name=".KarteriaApplication"
+        android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
-        android:theme="@android:style/Theme.Material.NoActionBar">
+        android:roundIcon="@mipmap/ic_launcher"
+        android:theme="@style/Theme.Karteria">
         <activity
             android:name=".MainActivity"
             android:exported="true">

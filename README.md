@@ -52,6 +52,18 @@ Or, with USB debugging on and the phone plugged in, build and install it:
 .\gradlew.bat :androidApp:installDebug
 ```
 
+## App icon
+
+`icon/karteria.svg` is the original drawing. After changing it, render the Windows files and copy them into place:
+
+```powershell
+.\gradlew.bat :shared:jvmTest --tests "*IconSheet*"
+Copy-Item shared\build\look\icon.png desktopApp\src\main\resources\icon.png
+Copy-Item shared\build\look\karteria.ico icon\karteria.ico
+```
+
+`shared\build\look\icon-sizes.png` shows it at small sizes. Android draws its icon from `ic_launcher_foreground.xml` and `ic_launcher_monochrome.xml` in `androidApp/src/main/res/drawable`. Those are written by hand, so make the same change there.
+
 ## Your data
 
 Everything is stored on the device. On Windows it's in `%LOCALAPPDATA%\karteria\karteria.db`, and on Android it's in the app's private storage.

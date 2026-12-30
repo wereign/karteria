@@ -1,0 +1,15 @@
+<!-- For themed icons, where Android picks the colour. The grips and the hole are cut out of the plate. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M23,54A31,31 0 1 1 85,54A31,31 0 1 1 23,54Z
+            M45.91,33.97A21.6,21.6 0 0 1 62.09,33.97A3,3 0 0 1 59.84,39.54A15.6,15.6 0 0 0 48.16,39.54A3,3 0 0 1 45.91,33.97Z
+            M75.39,57.01A21.6,21.6 0 0 1 67.3,71.03A3,3 0 0 1 63.6,66.3A15.6,15.6 0 0 0 69.45,56.17A3,3 0 0 1 75.39,57.01Z
+            M40.7,71.03A21.6,21.6 0 0 1 32.61,57.01A3,3 0 0 1 38.55,56.17A15.6,15.6 0 0 0 44.4,66.3A3,3 0 0 1 40.7,71.03Z
+            M48,54A6,6 0 1 1 60,54A6,6 0 1 1 48,54Z" />
+</vector>

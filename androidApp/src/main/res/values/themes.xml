@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Karteria" parent="@android:style/Theme.Material.NoActionBar">
+        <!-- Also the background of Android's launch screen, so it matches the icon. -->
+        <item name="android:windowBackground">@color/icon_background</item>
+    </style>
+</resources>
