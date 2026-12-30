@@ -48,8 +48,3 @@ private fun SimplePage(page: Page, content: @Composable () -> Unit) {
         content()
     }
 }
-
-@Composable
-internal fun WorkoutPage() = SimplePage(Page.Workout) {
-    Text("No routines yet. Create one in the Library.", color = KarteriaTheme.colors.muted)
-}

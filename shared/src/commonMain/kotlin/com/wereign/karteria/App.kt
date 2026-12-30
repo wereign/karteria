@@ -11,13 +11,13 @@ import androidx.navigation.compose.rememberNavController
 import com.wereign.karteria.data.KarteriaStore
 import com.wereign.karteria.library.LibraryNavigation
 import com.wereign.karteria.library.LibraryPage
+import com.wereign.karteria.library.WorkoutPage
 import com.wereign.karteria.library.library
 import com.wereign.karteria.library.libraryScreens
 import com.wereign.karteria.library.rememberLibraryActions
 import com.wereign.karteria.pages.AccountPage
 import com.wereign.karteria.pages.HistoryPage
 import com.wereign.karteria.pages.Page
-import com.wereign.karteria.pages.WorkoutPage
 import com.wereign.karteria.pages.PhoneLayout
 import com.wereign.karteria.ui.KarteriaTheme
 
@@ -47,7 +47,7 @@ fun App(
             remember(store, library, navigation) { { libraryScreens(store, library, navigation) } }
         PhoneLayout(controller, startPage, screens) { page ->
             when (page) {
-                Page.Workout -> WorkoutPage()
+                Page.Workout -> library.value?.let { data -> WorkoutPage(data, onOpen = { navigation.openRoutine(it.id) }) }
                 Page.History -> HistoryPage()
                 Page.Library -> library.value?.let { LibraryPage(it, libraryActions) }
                 Page.Account -> AccountPage(icon)

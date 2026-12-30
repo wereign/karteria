@@ -185,6 +185,26 @@ class KarteriaStoreTest {
     }
 
     @Test
+    fun changesAreMadeInOrderAndFinishBeforeClosing() = runBlocking {
+        repeat(200) { store.change { save(bench.copy(name = "Bench $it")) } }
+        assertEquals("Bench 199", store.afterChanges { exercise(bench.id) }?.name)
+        repeat(200) { store.change { save(bench.copy(name = "Press $it")) } }
+        restart()
+        assertEquals("Press 199", store.exercise(bench.id)?.name)
+    }
+
+    @Test
+    fun duplicatingARoutineGivesTheCopyItsOwnRecords() = runBlocking {
+        val planned = savePushRoutine()
+        val copy = store.duplicateRoutine(push.id, "Push copy")
+        assertEquals(push.copy(id = copy.id, name = "Push copy", updatedAt = start), copy)
+        val copied = store.routineExercises(copy.id).first()
+        assertEquals(planned.map { it.copy(id = "", routineId = "") }, copied.map { it.copy(id = "", routineId = "") })
+        assertEquals(planned, store.routineExercises(push.id).first())
+        assertEquals(4, (planned + copied).map { it.id }.toSet().size)
+    }
+
+    @Test
     fun startingARoutineCopiesItsPlan() = runBlocking {
         savePushRoutine()
         clock.time = start + 1.hours

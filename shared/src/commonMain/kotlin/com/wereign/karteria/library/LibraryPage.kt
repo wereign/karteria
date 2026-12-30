@@ -1,8 +1,10 @@
 package com.wereign.karteria.library
 
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -17,8 +19,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import com.wereign.karteria.data.Exercise
+import com.wereign.karteria.data.Routine
 import com.wereign.karteria.pages.Page
 import com.wereign.karteria.pages.PageTitle
 import com.wereign.karteria.ui.KarteriaIcons
@@ -40,6 +44,9 @@ internal interface LibraryActions {
     /** [name] is a first guess, from what was searched for. */
     fun newExercise(name: String)
     fun restoreExercise(id: String)
+    fun newRoutine()
+    fun editRoutine(id: String)
+    fun restoreRoutine(id: String)
 }
 
 @Composable
@@ -59,10 +66,33 @@ internal fun LibraryPage(library: LibraryData, actions: LibraryActions) {
             SegmentedControl(LibraryTab.entries, tab, { tab = it }, { it.name }, Role.Tab, Modifier.padding(top = Spacing.gap))
         }
         when (tab) {
-            LibraryTab.Routines -> Unit
+            LibraryTab.Routines -> routines(library, actions)
             LibraryTab.Exercises -> exercises(library.exercises.filter(filter::matches), filter, { filter = it }, actions)
         }
     }
+}
+
+private fun LazyListScope.routines(library: LibraryData, actions: LibraryActions) {
+    val (archived, current) = library.routines.partition { it.archived }
+    fun size(routine: Routine) = count(library.exercisesOf(routine).size, "exercise")
+
+    item("routines space") { Spacer(Modifier.height(Spacing.gap)) }
+    itemsIndexed(current, key = { _, routine -> routine.id }, contentType = { _, _ -> "routine" }) { index, routine ->
+        ListRow(
+            index,
+            current.size,
+            onClick = { actions.editRoutine(routine.id) },
+            minHeight = 68.dp,
+        ) {
+            RoutineRing(routine)
+            RowText(routine.displayName, size(routine))
+            Icon(KarteriaIcons.Edit, contentDescription = "Edit", tint = KarteriaTheme.colors.ink)
+        }
+    }
+    item("new routine") {
+        WideButton("New routine", KarteriaIcons.Plus, actions::newRoutine, Modifier.padding(top = if (current.isEmpty()) 0.dp else Spacing.gap))
+    }
+    archived("routine", archived, { it.id }, { it.displayName }, ::size, actions::restoreRoutine)
 }
 
 private fun LazyListScope.exercises(

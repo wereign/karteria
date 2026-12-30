@@ -1,6 +1,7 @@
 package com.wereign.karteria
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -12,14 +13,21 @@ import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
 import com.wereign.karteria.data.KarteriaStore
+import com.wereign.karteria.data.Routine
+import com.wereign.karteria.data.RoutineExercise
 import com.wereign.karteria.data.Settings
 import com.wereign.karteria.data.Theme
 import com.wereign.karteria.data.openTestStore
+import com.wereign.karteria.data.starterExercises
 import com.wereign.karteria.pages.Page
+import com.wereign.karteria.weight.Weight
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.Test
@@ -51,13 +59,14 @@ class PageSheet {
             runBlocking {
                 store.save(Settings(theme = theme))
                 store.addStarterExercises()
+                store.addRoutines()
             }
             runDesktopComposeUiTest(width = 720, height = 1560) {
                 setContent {
                     CompositionLocalProvider(LocalDensity provides Density(2f, fontScale)) { App(store, icon) }
                 }
                 waitUntil(timeoutMillis = 10_000) { onAllNodes(isSelectable()).fetchSemanticsNodes().isNotEmpty() }
-                visitEverything(store) { name -> picture("$name-$suffix") }
+                visitEverything { name -> picture("$name-$suffix") }
             }
         } finally {
             store.close()
@@ -65,7 +74,7 @@ class PageSheet {
         }
     }
 
-    private fun DesktopComposeUiTest.visitEverything(store: KarteriaStore, picture: (String) -> Unit) {
+    private fun DesktopComposeUiTest.visitEverything(picture: (String) -> Unit) {
         fun tab(name: String) = onNode(isSelectable() and (hasText(name) or hasContentDescription(name))).performClick()
 
         for (page in Page.entries) {
@@ -88,6 +97,60 @@ class PageSheet {
         onNodeWithText("Save").performClick()
         picture("exercise-new")
         onNodeWithContentDescription("Back").performClick()
+
+        tab("Routines")
+        picture("routines")
+        onNodeWithText("Push day").performClick()
+        picture("routine-edit")
+        onNodeWithContentDescription("Sets of Bench press").performScrollTo().performClick()
+        picture("routine-edit-typing")
+        onNodeWithContentDescription("Reorder Lateral raise, 3 of 4").performScrollTo().performTouchInput {
+            down(center)
+            repeat(10) { moveBy(Offset(0f, -30f)) }
+        }
+        picture("routine-edit-dragging")
+        onNodeWithContentDescription("Reorder Lateral raise, 3 of 4").performTouchInput { up() }
+        onNodeWithText("Duplicate").performScrollTo()
+        picture("routine-edit-end")
+        onNodeWithText("Colour and figure").performScrollTo().performClick()
+        onNodeWithContentDescription("Colour picker").performScrollTo().performClick()
+        onNodeWithContentDescription("Raise").performScrollTo()
+        picture("routine-look")
+        onNodeWithText("Add exercises").performScrollTo().performClick()
+        waitForIdle()
+        onNodeWithText("Back squat").performClick()
+        onNodeWithText("Barbell curl").performClick()
+        picture("exercise-picker")
+        onNodeWithContentDescription("Back").performClick()
+        onNodeWithContentDescription("Back").performClick()
+        onNodeWithText("New routine").performClick()
+        waitUntil(timeoutMillis = 10_000) { onAllNodes(hasText("Name") or hasContentDescription("Name")).fetchSemanticsNodes().isNotEmpty() }
+        picture("routine-new")
+        onNodeWithContentDescription("Name").performTextInput("Old day")
+        picture("routine-new-archived-name")
+        onNodeWithContentDescription("Back").performClick()
+        tab("Workout")
+        picture("workout-routines")
+        onNodeWithText("Push day").performClick()
+        picture("routine-view")
+    }
+
+    private suspend fun KarteriaStore.addRoutines() {
+        fun exercise(name: String) = starterExercises.single { it.name == name }.id
+        suspend fun add(routine: Routine, vararg plan: Triple<String, Weight?, Int>) {
+            save(routine)
+            plan.forEachIndexed { index, (name, weight, rest) ->
+                save(RoutineExercise(routine.id, exercise(name), index, 4 - index % 2, 8 + index, weight, rest))
+            }
+        }
+        add(
+            Routine("Push day", "#FF4B3E", "press", "Chest, shoulders and triceps. Go heavy on bench, keep the rest controlled."),
+            Triple("Bench press", Weight(60.0), 120), Triple("Incline dumbbell press", Weight(22.5), 90),
+            Triple("Lateral raise", Weight(10.0), 60), Triple("Dip", null, 0),
+        )
+        add(Routine("Pull day", "#4C8DFF", "pull"), Triple("Pull-up", null, 120))
+        add(Routine("Leg day with a very long name that needs more than one line", "#F5D90A", "squat", "Squat first."))
+        add(Routine("Old day", "#2BD967", "curl", archived = true), Triple("Biceps curl", Weight(12.5), 60))
     }
 
     private fun DesktopComposeUiTest.picture(name: String) {

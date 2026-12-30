@@ -55,11 +55,12 @@ fun Card(modifier: Modifier = Modifier, shape: Shape = Shapes.card, content: @Co
 
 /** The main action of a page. */
 @Composable
-fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val colors = KarteriaTheme.colors
     ButtonBox(
         text, onClick, modifier.fillMaxWidth().heightIn(min = 56.dp),
-        colors.primary, colors.onPrimary, KarteriaTheme.type.button,
+        if (enabled) colors.primary else colors.card, if (enabled) colors.onPrimary else colors.muted,
+        KarteriaTheme.type.button, enabled,
     )
 }
 
@@ -90,6 +91,7 @@ private fun ButtonBox(
     background: Color,
     content: Color,
     style: TextStyle,
+    enabled: Boolean = true,
 ) {
     val interactions = remember { MutableInteractionSource() }
     Box(
@@ -99,7 +101,7 @@ private fun ButtonBox(
             .focusOutline(interactions, Shapes.button)
             .clip(Shapes.button)
             .background(background)
-            .clickable(interactions, indication = null, role = Role.Button, onClick = onClick)
+            .clickable(interactions, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 8.dp),
     ) {
         Text(text, color = content, style = style)

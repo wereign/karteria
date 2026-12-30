@@ -65,6 +65,13 @@ class KarteriaStore internal constructor(
         routineExercise.copy(updatedAt = changeTime(dao.routineExercise(routineExercise.id))).also { dao.upsert(it) }
     }
 
+    /** Saves all of them or, if something goes wrong, none. */
+    suspend fun saveAll(routineExercises: List<RoutineExercise>) = write {
+        for (exercise in routineExercises) {
+            dao.upsert(exercise.copy(updatedAt = changeTime(dao.routineExercise(exercise.id))))
+        }
+    }
+
     suspend fun save(workout: Workout): Workout = write {
         workout.copy(updatedAt = changeTime(dao.workout(workout.id))).also { dao.upsert(it) }
     }
@@ -95,6 +102,18 @@ class KarteriaStore internal constructor(
         val now = now()
         dao.deleteRoutine(id, now)
         dao.deleteExercisesOfRoutine(id, now)
+    }
+
+    /** Copies the routine and its exercises, without linking the copy to the original. */
+    suspend fun duplicateRoutine(id: String, name: String): Routine = write {
+        val original = requireNotNull(dao.routine(id)) { "No routine with ID $id" }
+        val now = now()
+        val copy = original.copy(id = newId(), name = name, archived = false, updatedAt = now, deleted = false)
+        dao.upsert(copy)
+        for (exercise in dao.routineExercises(id)) {
+            dao.upsert(exercise.copy(id = newId(), routineId = copy.id, updatedAt = now))
+        }
+        copy
     }
 
     suspend fun deleteRoutineExercise(id: String) = dao.deleteRoutineExercise(id, now())
