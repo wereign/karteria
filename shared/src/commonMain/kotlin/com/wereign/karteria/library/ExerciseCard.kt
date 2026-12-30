@@ -2,68 +2,56 @@ package com.wereign.karteria.library
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wereign.karteria.data.Equipment
@@ -75,14 +63,26 @@ import com.wereign.karteria.ui.KarteriaIcons
 import com.wereign.karteria.ui.KarteriaTheme
 import com.wereign.karteria.ui.SectionTitle
 import com.wereign.karteria.ui.Shapes
+import com.wereign.karteria.ui.SmallPrimaryButton
 import com.wereign.karteria.ui.focusOutline
 import com.wereign.karteria.ui.strong
-import com.wereign.karteria.ui.tabular
 import com.wereign.karteria.weight.Weight
 import com.wereign.karteria.weight.WeightUnit
-import kotlinx.coroutines.flow.first
 
-/** An exercise in the routine being edited, with a row for each target. [color] is the routine's. */
+/** The rows of the card. Tapping one opens the numbers behind it. */
+internal enum class TargetGroup(val targets: List<Target>, val icon: ImageVector) {
+    SetsAndReps(listOf(Target.Sets, Target.Reps), KarteriaIcons.Library),
+    Weight(listOf(Target.Weight), KarteriaIcons.Workout),
+    Rest(listOf(Target.Rest), KarteriaIcons.Stopwatch),
+}
+
+/** Shown while there is no weight. */
+internal fun noWeight(isBodyweight: Boolean) = if (isBodyweight) "BW" else "–"
+
+/**
+ * An exercise in the routine being edited, with a row for each target. The numbers of the [open] row
+ * can be changed below the rows. [color] is the routine's.
+ */
 @Composable
 internal fun ExerciseCard(
     exercise: Exercise,
@@ -92,6 +92,8 @@ internal fun ExerciseCard(
     unit: WeightUnit,
     color: Color,
     reordering: Reordering,
+    open: TargetGroup?,
+    onOpen: (TargetGroup?) -> Unit,
     onChange: (RoutineExercise) -> Unit,
     onRemove: () -> Unit,
     onMove: (from: Int, to: Int) -> Unit,
@@ -113,195 +115,152 @@ internal fun ExerciseCard(
             Grip(exercise.name, index, ids, reordering, onMove)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 SectionTitle(exercise.name)
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    for (muscle in exercise.primaryMuscles) MuscleChip(muscle)
-                }
+                MuscleTags(exercise.primaryMuscles)
             }
             IconAction(KarteriaIcons.Delete, "Remove ${exercise.name}", onRemove, Modifier.size(48.dp), tint = colors.muted)
         }
-        HorizontalDivider(Modifier.padding(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 12.dp), color = colors.line)
+        HorizontalDivider(Modifier.padding(12.dp), color = colors.line)
         Column(
             Modifier
                 .padding(horizontal = 12.dp)
                 .clip(Shapes.input)
                 .border(1.dp, colors.line, Shapes.input),
         ) {
-            TargetRow("Sets × reps", KarteriaIcons.Library) { focus ->
-                ValuePill {
-                    NumberField(
-                        "Sets of ${exercise.name}", "${item.targetSets}", wholeNumber(2),
-                        { onChange(item.copy(targetSets = it.atLeastOne())) }, Modifier.focusRequester(focus),
+            for (group in TargetGroup.entries) {
+                if (group.ordinal > 0) HorizontalDivider(color = colors.line)
+                val isOpen = group == open
+                val onClick = { onOpen(group.takeUnless { isOpen }) }
+                when (group) {
+                    TargetGroup.SetsAndReps -> TargetRow(
+                        "Sets × reps", "${item.targetSets} × ${item.targetReps}", "Sets and reps of ${exercise.name}", group.icon, isOpen, onClick,
                     )
-                    Text("×", color = colors.muted, style = valueStyle())
-                    NumberField(
-                        "Reps of ${exercise.name}", "${item.targetReps}", wholeNumber(3),
-                        { onChange(item.copy(targetReps = it.atLeastOne())) },
+                    TargetGroup.Weight -> TargetRow(
+                        Target.Weight.label(unit, isBodyweight),
+                        item.targetWeight?.format(unit) ?: noWeight(isBodyweight),
+                        "Weight of ${exercise.name}", group.icon, isOpen, onClick, isEmpty = item.targetWeight == null,
                     )
-                }
-            }
-            HorizontalDivider(color = colors.line)
-            TargetRow(
-                if (isBodyweight) "Added ${unit.symbol}" else "Weight (${unit.symbol})",
-                KarteriaIcons.Workout,
-            ) { focus ->
-                ValuePill {
-                    NumberField(
-                        "Weight of ${exercise.name}", item.targetWeight?.format(unit).orEmpty(), weightNumber,
-                        { onChange(item.copy(targetWeight = Weight.parse(it, unit))) }, Modifier.focusRequester(focus),
-                        placeholder = if (isBodyweight) "BW" else "–",
-                        keyboard = KeyboardType.Decimal,
-                    )
-                }
-            }
-            HorizontalDivider(color = colors.line)
-            var isEditingRest by remember { mutableStateOf(false) }
-            TargetRow(if (isEditingRest) "Rest (sec)" else "Rest", KarteriaIcons.Stopwatch) { focus ->
-                ValuePill {
-                    val seconds = item.restSeconds ?: 0
-                    NumberField(
-                        "Rest after ${exercise.name}", "$seconds", wholeNumber(4),
-                        { onChange(item.copy(restSeconds = it.toIntOrNull() ?: 0)) },
-                        Modifier.focusRequester(focus).onFocusChanged { isEditingRest = it.isFocused },
-                        shown = if (seconds == 0) "Off" else minutes(seconds),
+                    TargetGroup.Rest -> TargetRow(
+                        "Rest", item.restSeconds?.takeIf { it > 0 }?.let(::minutes) ?: "Off",
+                        "Rest after ${exercise.name}", group.icon, isOpen, onClick,
                     )
                 }
             }
         }
+        if (open != null) {
+            key(open) { TargetEditor(open, exercise.name, item, unit, isBodyweight, onChange, onDone = { onOpen(null) }) }
+        }
     }
 }
 
-private fun wholeNumber(digits: Int) = Regex("[0-9]{0,$digits}")
-private val weightNumber = Regex("[0-9]{0,5}([.,][0-9]{0,2})?")
-private fun String.atLeastOne() = (toIntOrNull() ?: 1).coerceAtLeast(1)
-
 @Composable
-private fun MuscleChip(muscle: Muscle) {
-    val colors = KarteriaTheme.colors
+internal fun MuscleTags(muscles: List<Muscle>) {
     val shape = RoundedCornerShape(10.dp)
-    Text(
-        muscle.displayName,
-        style = KarteriaTheme.type.secondary.strong.copy(fontSize = 13.sp),
-        modifier = Modifier.border(1.dp, KarteriaTheme.colors.strongLine, shape).padding(horizontal = 9.dp, vertical = 3.dp),
-    )
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (muscle in muscles) {
+            Text(
+                muscle.displayName,
+                style = KarteriaTheme.type.secondary.strong.copy(fontSize = 13.sp),
+                modifier = Modifier.border(1.dp, KarteriaTheme.colors.strongLine, shape).padding(horizontal = 9.dp, vertical = 3.dp),
+            )
+        }
+    }
 }
 
-/** Tapping anywhere on the row goes to its number, which gets the focus requester. */
 @Composable
-private fun TargetRow(label: String, icon: ImageVector, value: @Composable (FocusRequester) -> Unit) {
-    val focus = remember { FocusRequester() }
+private fun TargetRow(
+    label: String,
+    value: String,
+    description: String,
+    icon: ImageVector,
+    isOpen: Boolean,
+    onClick: () -> Unit,
+    isEmpty: Boolean = false,
+) {
+    val colors = KarteriaTheme.colors
+    val interactions = remember { MutableInteractionSource() }
+    // On the open row the two card colours change places, so its parts still stand out.
+    val raised = if (isOpen) colors.card else colors.raisedCard
     Row(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .pointerInput(focus) { detectTapGestures { focus.requestFocus() } }
-            .padding(start = 12.dp, top = 4.dp, end = 10.dp, bottom = 4.dp),
+            .focusOutline(interactions, Shapes.input)
+            .background(if (isOpen) colors.raisedCard else Color.Transparent)
+            .clickable(interactions, indication = null, role = Role.Button, onClick = onClick)
+            .semantics {
+                contentDescription = "$description, $value"
+                stateDescription = if (isOpen) "Open" else "Closed"
+            }
+            .heightIn(min = 56.dp)
+            .padding(start = 12.dp, top = 8.dp, end = 10.dp, bottom = 8.dp),
     ) {
-        Box(
-            Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(KarteriaTheme.colors.raisedCard),
-            contentAlignment = Alignment.Center,
-        ) {
+        Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(raised), contentAlignment = Alignment.Center) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp))
         }
         Text(label, Modifier.weight(1f), style = KarteriaTheme.type.body.strong)
-        value(focus)
-    }
-}
-
-/** Easier to hit than it looks: the numbers in it also take taps just above and below. */
-@Composable
-private fun ValuePill(content: @Composable () -> Unit) {
-    var isFocused by remember { mutableStateOf(false) }
-    val background = KarteriaTheme.colors.raisedCard
-    val ring = KarteriaTheme.colors.ink
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .onFocusChanged { isFocused = it.hasFocus }
-            .drawBehind {
-                val top = 4.dp.toPx()
-                val pill = Size(size.width, size.height - 2 * top)
-                drawRoundRect(background, Offset(0f, top), pill, CornerRadius(pill.height / 2))
-                if (isFocused) {
-                    val line = 2.dp.toPx()
-                    drawRoundRect(
-                        ring,
-                        topLeft = Offset(line / 2, top + line / 2),
-                        size = Size(pill.width - line, pill.height - line),
-                        cornerRadius = CornerRadius((pill.height - line) / 2),
-                        style = Stroke(line),
-                    )
-                }
-            },
-    ) { content() }
-}
-
-@Composable
-private fun valueStyle() =
-    KarteriaTheme.type.body.tabular.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-
-/**
- * Going to the field selects its number, so typing replaces it. While typing it may be empty or
- * unfinished, and afterwards it shows what was saved, as [shown].
- */
-@Composable
-private fun NumberField(
-    description: String,
-    number: String,
-    allowed: Regex,
-    onChange: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    shown: String = number,
-    placeholder: String = "–",
-    padding: PaddingValues = PaddingValues(horizontal = 14.dp),
-    keyboard: KeyboardType = KeyboardType.Number,
-) {
-    val style = valueStyle()
-    val color = KarteriaTheme.colors.ink
-    var typed by remember { mutableStateOf<TextFieldValue?>(null) }
-    val interactions = remember { MutableInteractionSource() }
-    val pressed by interactions.collectIsPressedAsState()
-    if (typed != null) {
-        LaunchedEffect(Unit) {
-            // The tap or click that gives focus also places the cursor, so select once it is over.
-            snapshotFlow { pressed }.first { !it }
-            withFrameNanos { }
-            typed = typed?.let { it.copy(selection = TextRange(0, it.text.length)) }
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.clip(CircleShape).background(raised).heightIn(min = 40.dp).padding(horizontal = 16.dp),
+        ) {
+            Text(value, color = if (isEmpty) colors.muted else colors.ink, style = numberStyle())
         }
     }
-    BasicTextField(
-        value = typed ?: TextFieldValue(shown),
-        onValueChange = { new ->
-            if (allowed.matches(new.text)) {
-                val isChanged = new.text != (typed?.text ?: number)
-                typed = new
-                if (isChanged) onChange(new.text)
+}
+
+/** Changes the numbers of one row, by typing or in steps. */
+@Composable
+private fun TargetEditor(
+    group: TargetGroup,
+    name: String,
+    item: RoutineExercise,
+    unit: WeightUnit,
+    isBodyweight: Boolean,
+    onChange: (RoutineExercise) -> Unit,
+    onDone: () -> Unit,
+) {
+    val view = remember { BringIntoViewRequester() }
+    // All of it stays in view, also once the keyboard has come up.
+    LaunchedEffect(view, WindowInsets.ime.getBottom(LocalDensity.current)) {
+        // It has to have its place on the page before that can be scrolled to.
+        withFrameNanos { }
+        view.bringIntoView()
+    }
+    Column(
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+            .bringIntoViewRequester(view)
+            .padding(start = 12.dp, top = 12.dp, end = 12.dp)
+            .border(1.dp, KarteriaTheme.colors.strongLine, Shapes.input)
+            .padding(start = 14.dp, top = 8.dp, end = 8.dp, bottom = 8.dp),
+    ) {
+        for (target in group.targets) {
+            val description = if (target == Target.Rest) "Rest after $name" else "${target.name} of $name"
+            var steps by remember { mutableIntStateOf(0) }
+            fun step(direction: Int) {
+                onChange(item.stepped(target, direction, unit))
+                steps++
             }
-        },
-        singleLine = true,
-        textStyle = style.copy(color = color),
-        cursorBrush = SolidColor(color),
-        keyboardOptions = KeyboardOptions(keyboardType = keyboard, imeAction = ImeAction.Next),
-        interactionSource = interactions,
-        modifier = modifier
-            .onFocusChanged { typed = if (it.isFocused) typed ?: TextFieldValue(number) else null }
-            .semantics { contentDescription = description },
-        decorationBox = { field ->
-            val text = typed?.text ?: shown
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier.heightIn(min = 48.dp).padding(padding).widthIn(min = 16.dp),
+            FlowRow(
+                horizontalArrangement = Arrangement.SpaceBetween,
+                itemVerticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                if (text.isEmpty()) Text(placeholder, color = KarteriaTheme.colors.muted, style = style)
-                // An input is as wide as ten letters by itself, so this makes it as wide as its text and cursor.
-                Text(text, Modifier.alpha(0f).clearAndSetSemantics { }.padding(horizontal = 2.dp), style = style, maxLines = 1)
-                Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) { field() }
+                Text(target.label(unit, isBodyweight), style = KarteriaTheme.type.body.strong)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val background = KarteriaTheme.colors.raisedCard
+                    IconAction(KarteriaIcons.Minus, "Lower: $description", { step(-1) }, size = 48.dp, background = background)
+                    NumberField(
+                        target, item, unit, description, noWeight(isBodyweight), onChange,
+                        Modifier.width(with(LocalDensity.current) { 76.sp.toDp() }), steps,
+                    )
+                    IconAction(KarteriaIcons.Plus, "Raise: $description", { step(1) }, size = 48.dp, background = background)
+                }
             }
-        },
-    )
+        }
+        SmallPrimaryButton("Done", onDone, Modifier.heightIn(min = 48.dp))
+    }
 }
 
 @Composable

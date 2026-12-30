@@ -191,7 +191,7 @@ private val ExerciseDraft.muscleSummary: String
     }
 
 @Composable
-private fun MuscleChip(muscle: Muscle, role: MuscleRole?, onClick: () -> Unit) {
+internal fun MuscleChip(muscle: Muscle, role: MuscleRole?, onClick: () -> Unit) {
     val colors = KarteriaTheme.colors
     val interactions = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(22.dp)

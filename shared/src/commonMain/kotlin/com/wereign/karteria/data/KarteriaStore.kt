@@ -65,6 +65,12 @@ class KarteriaStore internal constructor(
         routineExercise.copy(updatedAt = changeTime(dao.routineExercise(routineExercise.id))).also { dao.upsert(it) }
     }
 
+    /** Saves an exercise together with its place in a routine. */
+    suspend fun saveBoth(exercise: Exercise, routineExercise: RoutineExercise) = write {
+        dao.upsert(exercise.copy(updatedAt = changeTime(dao.exercise(exercise.id))))
+        dao.upsert(routineExercise.copy(updatedAt = changeTime(dao.routineExercise(routineExercise.id))))
+    }
+
     /** Saves all of them or, if something goes wrong, none. */
     suspend fun saveAll(routineExercises: List<RoutineExercise>) = write {
         for (exercise in routineExercises) {

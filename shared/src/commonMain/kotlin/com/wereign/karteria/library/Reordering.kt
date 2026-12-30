@@ -76,6 +76,7 @@ internal class Reordering(
     private var offset by mutableFloatStateOf(0f)
 
     private val heights = mutableMapOf<String, Int>()
+    private var ids = emptyList<String>()
     private var tops = emptyList<Float>()
     private var bottoms = emptyList<Float>()
     private var viewport = Rect.Zero
@@ -89,14 +90,25 @@ internal class Reordering(
         viewport = bounds
     }
 
+    /** Closing an open card while dragging moves the ones below it, but the dragged one stays at the finger. */
     fun setHeight(id: String, height: Int) {
-        heights[id] = height
+        if (heights.put(id, height) == height) return
+        val index = dragged ?: return
+        val before = tops[index]
+        measure()
+        fingerStart += tops[index] - before
+        update()
     }
 
-    fun start(index: Int, ids: List<String>, finger: Float) {
+    private fun measure() {
         var top = 0f
         tops = ids.map { id -> top.also { top += (heights[id] ?: 0) + gap } }
         bottoms = ids.mapIndexed { i, id -> tops[i] + (heights[id] ?: 0) }
+    }
+
+    fun start(index: Int, ids: List<String>, finger: Float) {
+        this.ids = ids
+        measure()
         fingerStart = finger
         this.finger = finger
         scrollStart = scroll.value

@@ -14,6 +14,7 @@ object KarteriaIcons {
     val Library = icon("Library", "M4 6h16M4 12h16M4 18h10")
     val Account = icon("Account", "M12 12a4 4 0 1 0 0 -8a4 4 0 0 0 0 8ZM4.5 20c1.4-3.6 4.2-5 7.5-5s6.1 1.4 7.5 5")
     val Plus = icon("Plus", "M12 5v14M5 12h14")
+    val Minus = icon("Minus", "M5 12h14")
     val Next = icon("Next", "M9 5l7 7-7 7")
     val Close = icon("Close", "M6 6l12 12M18 6L6 18")
     val Edit = icon("Edit", "M4 20l1-4.5L16.5 4a1.5 1.5 0 0 1 2.2 0l1.3 1.3a1.5 1.5 0 0 1 0 2.2L8.5 19ZM14 6.5l3.5 3.5")

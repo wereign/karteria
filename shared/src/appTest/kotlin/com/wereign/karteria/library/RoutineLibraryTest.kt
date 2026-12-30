@@ -1,6 +1,8 @@
 package com.wereign.karteria.library
 
+import androidx.compose.runtime.saveable.SaverScope
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -8,12 +10,11 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.isToggleable
@@ -22,13 +23,13 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
 import com.wereign.karteria.data.Exercise
+import com.wereign.karteria.data.Muscle
 import com.wereign.karteria.data.Routine
 import com.wereign.karteria.data.RoutineExercise
 import com.wereign.karteria.data.Settings
@@ -66,7 +67,7 @@ class RoutineLibraryTest : LibraryTest() {
 
     private fun ComposeUiTest.newRoutine() {
         onNodeWithText("New routine").performClick()
-        waitFor("Add your first exercises")
+        waitFor("Add your first exercise")
     }
 
     private fun ComposeUiTest.edit(name: String) {
@@ -83,10 +84,24 @@ class RoutineLibraryTest : LibraryTest() {
         input(label).performTextInput(text)
     }
 
-    /** Taps an exercise in the picker. */
-    private fun ComposeUiTest.pick(name: String) {
-        onNode(hasScrollAction()).performScrollToNode(hasText(name))
-        onNodeWithText(name).performClick()
+    /** Taps something on the sheet once it has stopped moving, as it does while a real keyboard comes or goes. */
+    private fun ComposeUiTest.tapOnSheet(text: String) {
+        val node = onNodeWithText(text).performScrollTo()
+        var place = Rect.Zero
+        var since = 0L
+        waitUntil("\"$text\" stays in place", timeoutMillis = 10_000) {
+            val now = node.fetchSemanticsNode().boundsInWindow
+            if (now != place) since = System.currentTimeMillis()
+            place = now
+            System.currentTimeMillis() - since > 300
+        }
+        node.performClick()
+    }
+
+    /** Taps a row of a card, which opens or closes the numbers behind it. */
+    private fun ComposeUiTest.open(row: String) {
+        onNodeWithContentDescription("$row,", substring = true).performScrollTo().performClick()
+        waitForIdle()
     }
 
     // WER-26
@@ -131,13 +146,16 @@ class RoutineLibraryTest : LibraryTest() {
         library(LibraryTab.Routines) {
             edit("Push day")
             onNodeWithText("3 exercises · 9 sets").assertIsDisplayed()
-            input("Rest after Bench press").assertTextEquals("1:30")
+            onNodeWithContentDescription("Rest after Bench press, 1:30").assertExists()
             onNodeWithText("BW").assertExists()
             replaceText("Name", "Press day")
             replaceText("Description", "Light")
+            open("Sets and reps of Bench press")
             replaceText("Sets of Bench press", "5")
             replaceText("Reps of Bench press", "6")
+            open("Weight of Bench press")
             replaceText("Weight of Bench press", "62,5")
+            open("Rest after Bench press")
             replaceText("Rest after Bench press", "120")
             onNodeWithText("3 exercises · 10 sets").assertExists()
 
@@ -152,16 +170,20 @@ class RoutineLibraryTest : LibraryTest() {
     }
 
     @Test
-    fun tappingATileSelectsItsNumber() {
+    fun tappingANumberSelectsIt() {
         savePushDay()
         library(LibraryTab.Routines) {
             edit("Push day")
+            open("Rest after Bench press")
+            // The keyboard stays away until the number itself is tapped.
+            input("Rest after Bench press").assertIsNotFocused()
             val rest = input("Rest after Bench press").performScrollTo()
-            // Near the edge of the tile, away from the number itself.
+            // Near the edge of the field, away from the number itself.
             rest.performTouchInput { click(Offset(4f, 4f)) }
             waitForIdle()
             assertEquals(TextRange(0, 2), rest.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange])
             rest.performTextInput("45")
+            open("Sets and reps of Bench press")
             val sets = input("Sets of Bench press")
             // A mouse click on the laptop, and another tap on Android.
             sets.performClick()
@@ -172,17 +194,100 @@ class RoutineLibraryTest : LibraryTest() {
     }
 
     @Test
+    fun numbersChangeInStepsAndStayInTheirLimits() {
+        savePushDay()
+        library(LibraryTab.Routines) {
+            edit("Push day")
+            fun step(direction: String, target: String, times: Int = 1) = repeat(times) {
+                onNodeWithContentDescription("$direction: $target").performScrollTo().performClick()
+                waitForIdle()
+            }
+            fun bench() = saved().exercisesOf(push).first()
+
+            open("Sets and reps of Bench press")
+            step("Raise", "Sets of Bench press")
+            step("Lower", "Reps of Bench press", 2)
+            assertEquals(5 to 6, bench().targetSets to bench().targetReps)
+            step("Lower", "Sets of Bench press", 7)
+            assertEquals(1, bench().targetSets)
+
+            open("Rest after Bench press")
+            step("Raise", "Rest after Bench press")
+            assertEquals(105, bench().restSeconds)
+            step("Lower", "Rest after Bench press", 9)
+            assertEquals(0, bench().restSeconds)
+            onNodeWithContentDescription("Rest after Bench press, Off").assertExists()
+
+            open("Weight of Bench press")
+            // Also while the number is being typed.
+            replaceText("Weight of Bench press", "4")
+            step("Raise", "Weight of Bench press")
+            input("Weight of Bench press").assertTextEquals("6.5")
+            assertEquals(Weight(6.5), bench().targetWeight)
+            step("Lower", "Weight of Bench press", 3)
+            assertNull(bench().targetWeight)
+            input("Weight of Bench press").assertTextEquals("–", "")
+            onNodeWithContentDescription("Weight of Bench press, –").assertExists()
+        }
+    }
+
+    @Test
+    fun onlyOneRowIsOpenAtATime() {
+        savePushDay()
+        library(LibraryTab.Routines) {
+            edit("Push day")
+            onNodeWithText("Done").assertDoesNotExist()
+            open("Sets and reps of Bench press")
+            open("Rest after Lateral raise")
+            onAllNodes(hasText("Done")).assertCountEquals(1)
+            input("Rest after Lateral raise").assertExists()
+            // Tapping the row again closes it, and so does Done.
+            open("Rest after Lateral raise")
+            onNodeWithText("Done").assertDoesNotExist()
+            open("Weight of Push-up")
+            onNodeWithText("Done").performScrollTo().performClick()
+            onNodeWithText("Done").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun draggingClosesTheOpenRow() {
+        savePushDay()
+        library(LibraryTab.Routines) {
+            edit("Push day")
+            open("Sets and reps of Bench press")
+            onNodeWithText("Archive").performScrollTo()
+            val grip = onNodeWithContentDescription("Reorder Push-up, 3 of 3")
+            val dp = density.density
+            grip.performTouchInput {
+                down(center)
+                moveBy(Offset(0f, -20 * dp))
+            }
+            waitForIdle()
+            onNodeWithText("Done").assertDoesNotExist()
+            grip.performTouchInput {
+                repeat(60) { moveBy(Offset(0f, -20 * dp)) }
+                up()
+            }
+            waitFor("Reorder Push-up, 1 of 3")
+            assertEquals(listOf<String?>("Push-up", "Bench press", "Lateral raise"), names(push))
+        }
+    }
+
+    @Test
     fun emptyNumbersFallBackToSomethingUsable() {
         savePushDay()
         library(LibraryTab.Routines) {
             edit("Push day")
             for (label in listOf("Sets of", "Reps of", "Weight of", "Rest after")) {
+                if (label != "Reps of") open(if (label == "Sets of") "Sets and reps of Bench press" else "$label Bench press")
                 input("$label Bench press").performScrollTo().performClick()
                 input("$label Bench press").performTextClearance()
             }
             input("Name").performScrollTo().performClick()
-            input("Sets of Bench press").assertTextEquals("1")
-            input("Rest after Bench press").assertTextEquals("Off")
+            input("Rest after Bench press").assertTextEquals("0")
+            onNodeWithContentDescription("Sets and reps of Bench press, 1 × 1").assertExists()
+            onNodeWithContentDescription("Rest after Bench press, Off").assertExists()
             val bench = saved().exercisesOf(push).first()
             assertEquals(listOf(1, 1, 0), listOf(bench.targetSets, bench.targetReps, bench.restSeconds))
             assertNull(bench.targetWeight)
@@ -197,6 +302,7 @@ class RoutineLibraryTest : LibraryTest() {
             edit("Push day")
             onAllNodes(hasText("Weight (lb)")).assertCountEquals(2)
             onAllNodes(hasText("Added lb")).assertCountEquals(1)
+            open("Weight of Bench press")
             replaceText("Weight of Bench press", "135")
             assertEquals("135", saved().exercisesOf(push).first().targetWeight?.format(WeightUnit.Pounds))
         }
@@ -241,51 +347,113 @@ class RoutineLibraryTest : LibraryTest() {
     // WER-28
 
     @Test
-    fun severalExercisesCanBeAddedAtOnceInTheOrderTheyArePicked() = library(LibraryTab.Routines) {
+    fun anExerciseIsAddedFromTheLibraryWithItsTargets() = library(LibraryTab.Routines) {
         newRoutine()
         input("Name").performTextInput("Mix")
-        onNodeWithText("Add your first exercises").performScrollTo().performClick()
-        waitForHeading("Add exercises")
-        onNodeWithText("Pick exercises to add").assertIsNotEnabled()
-        pick("Push-up")
-        pick("Barbell row")
-        pick("Back squat")
-        pick("Push-up")
-        onNodeWithText("Add 2 exercises").performClick()
-        waitForHeading("New routine")
-        waitFor("2 exercises · 6 sets")
-        val mix = routine("Mix")
-        assertEquals(listOf<String?>("Barbell row", "Back squat"), names(mix))
-        val added = saved().exercisesOf(mix).first()
-        assertEquals(listOf(3, 10, 90), listOf(added.targetSets, added.targetReps, added.restSeconds))
-        assertNull(added.targetWeight)
+        onNodeWithText("Add your first exercise").performScrollTo().performClick()
+        waitForHeading("Add exercise")
+        input("Exercise name").performTextInput("row barb")
+        waitFor("Barbell · Upper back, Lats")
+        tapOnSheet("Barbell row")
+        input("Exercise name").assertTextEquals("Barbell row")
+        for ((label, number) in listOf("Sets" to "4", "Reps" to "8", "Weight" to "62.5", "Rest" to "120")) replaceText(label, number)
+        tapOnSheet("Add to routine")
+        waitUntilGone("Add to routine")
+        waitFor("1 exercise · 4 sets")
+        val added = saved().exercisesOf(routine("Mix")).single()
+        assertEquals(exercise("Barbell row").id, added.exerciseId)
+        assertEquals(listOf(4, 8, 120), listOf(added.targetSets, added.targetReps, added.restSeconds))
+        assertEquals(Weight(62.5), added.targetWeight)
 
-        onNodeWithText("Add exercises").performScrollTo().performClick()
-        waitForHeading("Add exercises")
-        pick("Back squat")
-        onNodeWithText("Barbell · Quads, Glutes · Already in").assertIsDisplayed()
-        onNodeWithText("Add 1 exercise").performClick()
-        waitFor("3 exercises · 9 sets")
-        assertEquals(listOf<String?>("Barbell row", "Back squat", "Back squat"), names(mix))
+        // The next one starts afresh, and says what is in the routine already.
+        onNodeWithText("Add exercise").performScrollTo().performClick()
+        waitFor("Exercise name")
+        input("Sets").assertTextEquals("3")
+        input("Exercise name").performTextInput("barbell row")
+        waitFor("Barbell · Upper back, Lats · Already in")
+        input("Exercise name").performTextClearance()
+        input("Exercise name").performTextInput("push-up")
+        tapOnSheet("Push-up")
+        waitFor("Added kg")
+        tapOnSheet("Add to routine")
+        waitFor("2 exercises · 7 sets")
+        val second = saved().exercisesOf(routine("Mix")).last()
+        assertEquals(listOf(3, 10, 60), listOf(second.targetSets, second.targetReps, second.restSeconds))
+        assertNull(second.targetWeight)
     }
 
     @Test
-    fun aNewExerciseCanBeMadeWhilePickingWithoutLosingTheSelection() = library(LibraryTab.Routines) {
+    fun aNewExerciseIsMadeAndAddedInOneGo() = library(LibraryTab.Routines) {
         newRoutine()
-        onNodeWithText("Add your first exercises").performScrollTo().performClick()
-        waitForHeading("Add exercises")
-        pick("Back squat")
-        onNode(hasScrollAction()).performScrollToNode(hasContentDescription("Search exercises"))
-        input("Search exercises").performTextInput("Zercher squat")
-        onNodeWithText("No match. Tap New to create it.").assertIsDisplayed()
-        onNodeWithText("New").performClick()
-        waitForHeading("New exercise")
+        onNodeWithText("Add your first exercise").performScrollTo().performClick()
+        waitForHeading("Add exercise")
+        tapOnSheet("Add to routine")
+        waitFor("Pick an exercise, or type a new name and create it.")
+        input("Exercise name").performTextInput("Zercher squat")
+        tapOnSheet("Create “Zercher squat”")
+        tapOnSheet("Add to routine")
+        waitFor("Pick at least one muscle.")
         onNode(isToggleable() and hasText("Quads")).performScrollTo().performClick()
-        onNodeWithText("Save").performClick()
-        waitFor("Add 2 exercises")
-        onNodeWithText("Add 2 exercises").performClick()
-        waitFor("2 exercises · 6 sets")
-        assertEquals(listOf<String?>("Back squat", "Zercher squat"), names(saved().routines.single()))
+        replaceText("Reps", "5")
+        tapOnSheet("Add to routine")
+        waitFor("1 exercise · 3 sets")
+        val made = saved().exercises.single { it.name == "Zercher squat" }
+        assertEquals(listOf(Muscle.Quads), made.primaryMuscles)
+        val added = saved().exercisesOf(saved().routines.single()).single()
+        assertEquals(made.id to 5, added.exerciseId to added.targetReps)
+        waitFor("Reorder Zercher squat, 1 of 1")
+    }
+
+    @Test
+    fun aNameThatIsTakenIsNotUsedTwice() = library(LibraryTab.Routines) {
+        newRoutine()
+        onNodeWithText("Add your first exercise").performScrollTo().performClick()
+        waitForHeading("Add exercise")
+        input("Exercise name").performTextInput("BENCH press")
+        waitFor("Bench press")
+        onNodeWithText("New exercise").assertDoesNotExist()
+        input("Exercise name").performTextInput(" two")
+        tapOnSheet("New exercise")
+        onNode(isToggleable() and hasText("Chest")).performScrollTo().performClick()
+        replaceText("Exercise name", "bench press")
+        tapOnSheet("Add to routine")
+        waitFor("You already have an exercise with this name.")
+        assertEquals(1, saved().exercises.count { it.name.equals("bench press", ignoreCase = true) })
+        assertEquals(emptyList(), saved().routines)
+    }
+
+    @Test
+    fun closingTheSheetSavesNothing() = library(LibraryTab.Routines) {
+        val before = saved()
+        newRoutine()
+        onNodeWithText("Add your first exercise").performScrollTo().performClick()
+        waitForHeading("Add exercise")
+        input("Exercise name").performTextInput("Zercher squat")
+        tapOnSheet("New exercise")
+        onNode(isToggleable() and hasText("Quads")).performScrollTo().performClick()
+        onNodeWithContentDescription("Close").performClick()
+        waitUntilGone("Add to routine")
+        assertEquals(before.exercises to before.routines, saved().exercises to saved().routines)
+        onNodeWithText("Add your first exercise").performScrollTo().performClick()
+        waitForHeading("Add exercise")
+        input("Exercise name").assertTextEquals("Search, or type a new name", "")
+    }
+
+    @Test
+    fun aDraftOutlivesTheScreen() {
+        val drafts = listOf(
+            AddDraft("Row", picked = "some-id", muscle = Muscle.Lats),
+            AddDraft(
+                "Zercher", created = ExerciseDraft(primary = listOf(Muscle.Quads)),
+                item = RoutineExercise("", "", 0, 5, 6, Weight(62.5), 90),
+            ),
+        )
+        for (draft in drafts) {
+            val kept = with(AddDraft.Saver) { SaverScope { true }.save(draft) }
+            // Items get an ID of their own only when they are added.
+            fun AddDraft.comparable() = copy(item = item.copy(id = ""))
+            assertEquals(draft.comparable(), checkNotNull(AddDraft.Saver.restore(checkNotNull(kept))).comparable())
+        }
     }
 
     @Test
@@ -455,6 +623,7 @@ class RoutineLibraryTest : LibraryTest() {
             waitForHeading("Edit copy")
             waitFor("3 exercises · 9 sets")
             input("Name").assertTextEquals("Push day copy")
+            open("Sets and reps of Bench press")
             replaceText("Sets of Bench press", "9")
             replaceText("Name", "Other day")
             back()

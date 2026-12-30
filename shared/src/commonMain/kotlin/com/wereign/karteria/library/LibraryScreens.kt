@@ -3,8 +3,6 @@ package com.wereign.karteria.library
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.Lifecycle
@@ -27,12 +25,9 @@ private const val EXERCISE_FORM = "exercise-form"
 private const val ROUTINE = "routine"
 private const val ROUTINE_EDITOR = "routine-editor"
 private const val ROUTINE_EDITOR_ROUTE = "$ROUTINE_EDITOR/{$ID}/{$MODE}"
-private const val EXERCISE_PICKER = "exercise-picker"
 
-// Handed between screens in their saved state, because a typed name can't safely be part of a route.
-
+// Handed over in the screen's saved state, because a typed name can't safely be part of a route.
 private const val FIRST_NAME = "firstName"
-private const val CREATED = "created"
 
 /** Moves between the screens of the library. IDs are UUIDs, so they are safe in a route. */
 internal class LibraryNavigation(private val controller: NavHostController) {
@@ -51,12 +46,6 @@ internal class LibraryNavigation(private val controller: NavHostController) {
         controller.currentBackStackEntry?.savedStateHandle?.set(FIRST_NAME, name)
     }
 
-    /** Goes back, and tells the screen there about the exercise that was just created. */
-    fun backWithNewExercise(id: String) = ifShown {
-        controller.previousBackStackEntry?.savedStateHandle?.set(CREATED, id)
-        controller.popBackStack()
-    }
-
     fun openRoutine(id: String) = ifShown { controller.navigate("$ROUTINE/$id") }
     fun editRoutine(id: String, mode: EditorMode) = ifShown { controller.navigate("$ROUTINE_EDITOR/$id/$mode") }
 
@@ -64,11 +53,6 @@ internal class LibraryNavigation(private val controller: NavHostController) {
     fun switchEditor(id: String, mode: EditorMode) = ifShown {
         controller.navigate("$ROUTINE_EDITOR/$id/$mode") { popUpTo(ROUTINE_EDITOR_ROUTE) { inclusive = true } }
     }
-
-    fun pickExercises() = ifShown { controller.navigate(EXERCISE_PICKER) }
-
-    /** The editor that the exercise picker was opened from. */
-    fun editorEntry(): NavBackStackEntry = controller.getBackStackEntry(ROUTINE_EDITOR_ROUTE)
 }
 
 @Composable
@@ -127,7 +111,7 @@ private fun NavGraphBuilder.exerciseScreens(store: KarteriaStore, library: State
             onBack = navigation::back,
             onSave = { exercise ->
                 store.afterChanges { save(exercise) }
-                if (existing == null) navigation.backWithNewExercise(exercise.id) else navigation.back()
+                navigation.back()
             },
         )
     }
@@ -146,7 +130,6 @@ private fun NavGraphBuilder.routineScreens(store: KarteriaStore, library: State<
             editor,
             library.value ?: return@screen,
             onBack = navigation::back,
-            onAddExercises = navigation::pickExercises,
             onDuplicate = { scope.launch { navigation.switchEditor(editor.duplicate(), EditorMode.Copy) } },
             onArchive = {
                 editor.archive()
@@ -155,24 +138,6 @@ private fun NavGraphBuilder.routineScreens(store: KarteriaStore, library: State<
             onRestoreInstead = { namesake ->
                 editor.restoreInstead(namesake)
                 navigation.switchEditor(namesake.id, EditorMode.Edit)
-            },
-        )
-    }
-    screen(EXERCISE_PICKER) { entry ->
-        val editor = routineEditor(store, remember(entry) { navigation.editorEntry() })
-        val routine = editor.routine ?: return@screen
-        val created by entry.savedStateHandle.getStateFlow<String?>(CREATED, null).collectAsState()
-        ExercisePicker(
-            library.value ?: return@screen,
-            alreadyIn = editor.exercises.map { it.exerciseId }.toSet(),
-            accent = routine.visibleColor(),
-            created = created,
-            onCreatedSeen = { entry.savedStateHandle[CREATED] = null },
-            onBack = navigation::back,
-            onNew = navigation::newExercise,
-            onAdd = { picked ->
-                editor.add(picked)
-                navigation.back()
             },
         )
     }

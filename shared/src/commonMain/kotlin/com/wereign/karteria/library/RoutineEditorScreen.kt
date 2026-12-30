@@ -21,8 +21,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,7 +73,6 @@ internal fun RoutineEditorScreen(
     editor: RoutineEditor,
     library: LibraryData,
     onBack: () -> Unit,
-    onAddExercises: () -> Unit,
     onDuplicate: () -> Unit,
     onArchive: () -> Unit,
     onRestoreInstead: (Routine) -> Unit,
@@ -81,13 +84,33 @@ internal fun RoutineEditorScreen(
     val sets = exercises.sumOf { it.targetSets }
     val totals = count(exercises.size, "exercise") + if (sets > 0) " · ${count(sets, "set")}" else ""
 
-    if (editor.hasNewExercises) {
+    var adding by rememberSaveable(stateSaver = AddDraft.Saver) { mutableStateOf<AddDraft?>(null) }
+    // The one card that is open, by the ID of its item, and which of its rows.
+    var openItem by rememberSaveable { mutableStateOf<String?>(null) }
+    var openGroup by rememberSaveable { mutableStateOf(TargetGroup.SetsAndReps) }
+    if (reordering.dragged != null) LaunchedEffect(Unit) { openItem = null }
+
+    // A new exercise takes a moment to reach the library, and shows up only then.
+    if (editor.hasNewExercise && exercises.all { library.exercise(it.exerciseId) != null }) {
         LaunchedEffect(editor) {
-            // They have to be on the page before it can scroll to them.
+            // It has to be on the page before it can scroll there.
             withFrameNanos { }
             scroll.scrollTo(Int.MAX_VALUE)
-            editor.hasNewExercises = false
+            editor.hasNewExercise = false
         }
+    }
+    adding?.let { draft ->
+        AddExerciseSheet(
+            draft,
+            library,
+            alreadyIn = exercises.map { it.exerciseId }.toSet(),
+            onChange = { change -> adding = adding?.let(change) },
+            onClose = { adding = null },
+            onAdd = { exercise, targets ->
+                editor.add(exercise, isChanged = exercise != library.exercise(exercise.id), targets)
+                adding = null
+            },
+        )
     }
 
     Screen(editor.mode.title, onBack, subtitle = totals.takeIf { routine != null }) {
@@ -137,13 +160,18 @@ internal fun RoutineEditorScreen(
                     key(item.id) {
                         ExerciseCard(
                             exercise, item, index, ids, library.settings.weightUnit, routine.visibleColor(), reordering,
+                            open = openGroup.takeIf { item.id == openItem },
+                            onOpen = { group ->
+                                openItem = item.id.takeIf { group != null }
+                                if (group != null) openGroup = group
+                            },
                             onChange = editor::change,
                             onRemove = { editor.remove(item) },
                             onMove = editor::move,
                         )
                     }
                 }
-                AddExercisesButton(isFirst = exercises.isEmpty(), color = routine.visibleColor(), onClick = onAddExercises)
+                AddExerciseButton(isFirst = exercises.isEmpty(), color = routine.visibleColor(), onClick = { adding = AddDraft() })
             }
             if (editor.isSaved) {
                 Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -171,7 +199,7 @@ private fun NamesakeCard(namesake: Routine, onRestore: () -> Unit, onKeepBoth: (
 }
 
 @Composable
-private fun AddExercisesButton(isFirst: Boolean, color: Color, onClick: () -> Unit) {
+private fun AddExerciseButton(isFirst: Boolean, color: Color, onClick: () -> Unit) {
     val colors = KarteriaTheme.colors
     val interactions = remember { MutableInteractionSource() }
     val frame = Modifier
@@ -188,8 +216,8 @@ private fun AddExercisesButton(isFirst: Boolean, color: Color, onClick: () -> Un
             modifier = frame.padding(horizontal = 20.dp, vertical = 30.dp),
         ) {
             PlusCircle(color, Modifier.size(52.dp))
-            Text("Add your first exercises", style = KarteriaTheme.type.h3, textAlign = TextAlign.Center)
-            MutedText("Pick as many as you like in one go.")
+            Text("Add your first exercise", style = KarteriaTheme.type.h3, textAlign = TextAlign.Center)
+            MutedText("Pick one and set its targets.")
         }
     } else {
         Row(
@@ -198,7 +226,7 @@ private fun AddExercisesButton(isFirst: Boolean, color: Color, onClick: () -> Un
             modifier = frame.heightIn(min = 56.dp).padding(horizontal = 14.dp),
         ) {
             PlusCircle(color, Modifier.size(32.dp))
-            Text("Add exercises", style = KarteriaTheme.type.body.copy(fontWeight = FontWeight.Bold))
+            Text("Add exercise", style = KarteriaTheme.type.body.copy(fontWeight = FontWeight.Bold))
         }
     }
 }

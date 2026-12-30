@@ -4,9 +4,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
+import com.wereign.karteria.data.Exercise
 import com.wereign.karteria.data.KarteriaStore
 import com.wereign.karteria.data.Routine
 import com.wereign.karteria.data.RoutineExercise
+import com.wereign.karteria.data.newId
 import com.wereign.karteria.ui.ExerciseFigure
 import com.wereign.karteria.ui.RoutineColor
 import kotlinx.coroutines.flow.first
@@ -21,7 +23,7 @@ internal enum class EditorMode(val title: String) {
  * A routine while it is being edited. It is read once, and from then on every change is shown at
  * once and saved in the background.
  *
- * It lives as long as its screen can be gone back to, so it stays while exercises are being picked.
+ * It lives as long as its screen can be gone back to.
  */
 internal class RoutineEditor(private val store: KarteriaStore, private val id: String, val mode: EditorMode) : ViewModel() {
     /** Null until it has been read. */
@@ -30,8 +32,8 @@ internal class RoutineEditor(private val store: KarteriaStore, private val id: S
     var exercises by mutableStateOf(emptyList<RoutineExercise>())
         private set
 
-    /** Set when exercises were added, until the screen has scrolled to them. */
-    var hasNewExercises by mutableStateOf(false)
+    /** Set when an exercise was added, until the screen has scrolled to it. */
+    var hasNewExercise by mutableStateOf(false)
 
     /** The routine as last saved, or null while there is nothing worth saving. */
     private var saved by mutableStateOf<Routine?>(null)
@@ -93,15 +95,14 @@ internal class RoutineEditor(private val store: KarteriaStore, private val id: S
         }
     }
 
-    fun add(exerciseIds: List<String>) {
+    /** Adds an exercise to the end. [isChanged] tells that the exercise itself has to be saved too. */
+    fun add(exercise: Exercise, isChanged: Boolean, targets: RoutineExercise) {
         val position = (exercises.maxOfOrNull { it.position } ?: -1) + 1
-        val added = exerciseIds.mapIndexed { index, exerciseId ->
-            RoutineExercise(id, exerciseId, position + index, targetSets = 3, targetReps = 10, restSeconds = 90)
-        }
+        val added = targets.copy(id = newId(), routineId = id, exerciseId = exercise.id, position = position)
         exercises += added
         save()
-        store.change { saveAll(added) }
-        hasNewExercises = true
+        store.change { if (isChanged) saveBoth(exercise, added) else save(added) }
+        hasNewExercise = true
     }
 
     fun change(exercise: RoutineExercise) {
