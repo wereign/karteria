@@ -94,7 +94,7 @@ private fun NavigationBar(selected: Page, onSelect: (Page) -> Unit) {
 private fun NavigationItem(page: Page, selected: Boolean, onClick: () -> Unit) {
     val colors = KarteriaTheme.colors
     val interactions = remember { MutableInteractionSource() }
-    val content = if (selected) colors.onPrimary else colors.muted
+    val content = if (selected) colors.onPrimary else colors.ink
     Row(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
