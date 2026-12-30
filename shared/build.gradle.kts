@@ -33,6 +33,9 @@ kotlin {
             enable = true
         }
         withHostTest {}
+        withDeviceTest {
+            instrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        }
     }
 
     sourceSets {
@@ -48,6 +51,17 @@ kotlin {
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
+        }
+        // Storage tests, shared by the desktop and Android device tests.
+        jvmTest {
+            kotlin.srcDir("src/storeTest/kotlin")
+        }
+        getByName("androidDeviceTest") {
+            kotlin.srcDir("src/storeTest/kotlin")
+            dependencies {
+                implementation(libs.androidx.test.runner)
+                implementation(libs.kotlin.test.junit)
+            }
         }
         jvmTest.dependencies {
             implementation(compose.desktop.currentOs)

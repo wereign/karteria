@@ -26,6 +26,12 @@ $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 .\gradlew.bat :shared:allTests
 ```
 
+With a phone connected, this also runs the storage tests on it, in a separate test app:
+
+```powershell
+.\gradlew.bat :shared:connectedAndroidDeviceTest
+```
+
 ## Run on Windows
 
 ```powershell

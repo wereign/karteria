@@ -19,6 +19,7 @@ import kotlin.time.Instant
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 
+/** Runs on the desktop and, as a device test, on Android. Each supplies its own openTestStore. */
 class KarteriaStoreTest {
     private class TestClock(var time: Instant) : Clock {
         override fun now() = time
@@ -28,7 +29,7 @@ class KarteriaStoreTest {
     private val clock = TestClock(start)
     private val directory = Files.createTempDirectory("karteria-test").toFile()
     private val file = File(directory, "test.db")
-    private var store = openKarteriaStore(file, clock)
+    private var store = openTestStore(file, clock)
 
     @AfterTest
     fun cleanUp() {
@@ -38,7 +39,7 @@ class KarteriaStoreTest {
 
     private fun restart() {
         store.close()
-        store = openKarteriaStore(file, clock)
+        store = openTestStore(file, clock)
     }
 
     private val bench = Exercise("Bench press", Equipment.Barbell, listOf(Muscle.Chest), listOf(Muscle.Triceps, Muscle.FrontDelts))
@@ -281,11 +282,5 @@ class KarteriaStoreTest {
     fun invalidRecordsAreRejected() {
         assertFailsWith<IllegalArgumentException> { bench.copy(primaryMuscles = emptyList()) }
         assertFailsWith<IllegalArgumentException> { push.copy(color = "red") }
-    }
-
-    @Test
-    fun desktopDataLivesInTheUsersLocalAppData() {
-        assertEquals(File("C:/Users/me/AppData/Local/karteria/karteria.db"), desktopDatabaseFile("C:/Users/me/AppData/Local", "D:/other"))
-        assertEquals(File("C:/Users/me/AppData/Local/karteria/karteria.db"), desktopDatabaseFile(null, "C:/Users/me"))
     }
 }
