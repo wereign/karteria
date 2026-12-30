@@ -22,27 +22,43 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.wereign.karteria.ui.Shapes
+import kotlin.math.abs
 
 private val EDGE = 70.dp
 private val MAX_SCROLL_PER_FRAME = 12.dp
+
+/** How far past a boundary the item has to go, so a finger resting on one does not swap back and forth. */
+private val SLACK = 4.dp
 
 /**
  * Dragging the items of a column into another order, inside a page that scrolls.
  *
  * The dragged item follows the finger and the others make room. Nothing changes in the list itself
  * until the finger lifts.
+ *
+ * The phone gives a pulse when an item is picked up and a tick for every place it passes.
  */
 @Stable
-internal class Reordering(private val scroll: ScrollState, private val gap: Float, private val edge: Float, private val maxScroll: Float) {
+internal class Reordering(
+    private val scroll: ScrollState,
+    private val haptics: HapticFeedback,
+    private val gap: Float,
+    private val edge: Float,
+    private val maxScroll: Float,
+    private val slack: Float,
+) {
     /** The index of the item being dragged. */
     var dragged by mutableStateOf<Int?>(null)
         private set
@@ -81,6 +97,7 @@ internal class Reordering(private val scroll: ScrollState, private val gap: Floa
         offset = 0f
         target = index
         dragged = index
+        haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
     }
 
     fun moveTo(finger: Float) {
@@ -100,10 +117,16 @@ internal class Reordering(private val scroll: ScrollState, private val gap: Floa
         val index = dragged ?: return
         val moved = finger - fingerStart + scroll.value - scrollStart
         offset = moved.coerceIn(tops.first() - tops[index], bottoms.last() - bottoms[index])
-        // An item changes places when the dragged one covers more than half of it.
+        val previous = target
+        target = previous.coerceIn(placeAt(index, offset - slack), placeAt(index, offset + slack))
+        repeat(abs(target - previous)) { haptics.performHapticFeedback(HapticFeedbackType.SegmentTick) }
+    }
+
+    /** An item changes places when the dragged one covers more than half of it. */
+    private fun placeAt(index: Int, offset: Float): Int {
         val passedBelow = (index + 1..tops.lastIndex).lastOrNull { bottoms[index] + offset > (tops[it] + bottoms[it]) / 2 }
         val passedAbove = (0..<index).firstOrNull { tops[index] + offset < (tops[it] + bottoms[it]) / 2 }
-        target = passedBelow ?: passedAbove ?: index
+        return passedBelow ?: passedAbove ?: index
     }
 
     /** How far to scroll per frame while the finger is near an edge: faster the closer it gets. */
@@ -137,8 +160,11 @@ internal class Reordering(private val scroll: ScrollState, private val gap: Floa
 @Composable
 internal fun rememberReordering(scroll: ScrollState, gap: Float): Reordering {
     val density = LocalDensity.current
-    val reordering = remember(scroll, density) {
-        with(density) { Reordering(scroll, gap, EDGE.toPx(), MAX_SCROLL_PER_FRAME.toPx()) }
+    val haptics = LocalHapticFeedback.current
+    val reordering = remember(scroll, density, haptics) {
+        with(density) {
+            Reordering(scroll, haptics, gap, EDGE.toPx(), MAX_SCROLL_PER_FRAME.toPx(), SLACK.toPx())
+        }
     }
     if (reordering.isAtEdge) LaunchedEffect(reordering) { reordering.scrollAtEdge() }
     return reordering

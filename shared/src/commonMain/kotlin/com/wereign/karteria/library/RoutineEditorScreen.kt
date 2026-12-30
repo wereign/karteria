@@ -48,12 +48,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -313,10 +315,12 @@ private fun String.atLeastOne() = (toIntOrNull() ?: 1).coerceAtLeast(1)
 @Composable
 private fun Grip(name: String, index: Int, ids: List<String>, reordering: Reordering, onMove: (Int, Int) -> Unit) {
     val interactions = remember { MutableInteractionSource() }
+    val haptics = LocalHapticFeedback.current
 
     fun moveBy(step: Int): Boolean {
         if (index + step !in ids.indices) return false
         onMove(index, index + step)
+        haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
         return true
     }
 

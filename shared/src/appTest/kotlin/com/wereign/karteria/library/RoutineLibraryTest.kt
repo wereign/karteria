@@ -1,6 +1,7 @@
 package com.wereign.karteria.library
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
@@ -35,6 +36,7 @@ import com.wereign.karteria.data.starterExercises
 import com.wereign.karteria.ui.RoutineColor
 import com.wereign.karteria.weight.Weight
 import com.wereign.karteria.weight.WeightUnit
+import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -311,6 +313,70 @@ class RoutineLibraryTest : LibraryTest() {
             waitFor("Reorder Push-up, 1 of 3")
             assertEquals(listOf<String?>("Push-up", "Bench press", "Lateral raise"), names(push))
             assertEquals(listOf(0, 1, 2), saved().exercisesOf(push).map { it.position })
+        }
+    }
+
+    /** Tests on the laptop ignore cancel(), as only Android takes a touch away from an app. */
+    private val hasTouchCancel = System.getProperty("java.vm.name") == "Dalvik"
+
+    @Test
+    fun draggingIsFelt() {
+        savePushDay()
+        library(LibraryTab.Routines) {
+            edit("Push day")
+            val pulse = HapticFeedbackType.GestureThresholdActivate
+            val tick = HapticFeedbackType.SegmentTick
+            val dp = density.density
+            val grip = onNodeWithContentDescription("Reorder Push-up, 3 of 3").performScrollTo()
+            waitForIdle()
+            fun feels(expected: List<HapticFeedbackType>) {
+                waitForIdle()
+                assertEquals(expected, felt.toList())
+                felt.clear()
+            }
+            /** Moves slowly, stopping as soon as something is felt, and returns how far that was. */
+            fun moveUntilFelt(step: Float): Float {
+                var moved = 0f
+                while (felt.isEmpty() && moved < 400 * dp) {
+                    grip.performTouchInput { moveBy(Offset(0f, step)) }
+                    moved += abs(step)
+                }
+                return moved
+            }
+            felt.clear()
+
+            grip.performTouchInput { down(center) }
+            feels(listOf(pulse))
+            moveUntilFelt(-dp)
+            feels(listOf(tick))
+            // Resting on the boundary.
+            repeat(10) { grip.performTouchInput { moveBy(Offset(0f, if (it % 2 == 0) 3 * dp else -3 * dp)) } }
+            feels(emptyList())
+            moveUntilFelt(-dp)
+            feels(listOf(tick))
+            // And back down again.
+            assertTrue(moveUntilFelt(dp) >= 7 * dp)
+            feels(listOf(tick))
+            moveUntilFelt(dp)
+            feels(listOf(tick))
+            if (hasTouchCancel) {
+                moveUntilFelt(-dp)
+                feels(listOf(tick))
+                grip.performTouchInput { cancel() }
+            } else {
+                grip.performTouchInput { up() }
+            }
+            feels(emptyList())
+            assertEquals(listOf<String?>("Bench press", "Lateral raise", "Push-up"), names(push))
+
+            // The next drag starts afresh, and dropping is silent.
+            grip.performTouchInput {
+                down(center)
+                repeat(20) { moveBy(Offset(0f, -20 * dp)) }
+                up()
+            }
+            waitFor("Reorder Push-up, 1 of 3")
+            feels(listOf(pulse, tick, tick))
         }
     }
 

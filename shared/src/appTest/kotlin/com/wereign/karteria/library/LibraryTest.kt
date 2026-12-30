@@ -1,5 +1,9 @@
 package com.wereign.karteria.library
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -42,9 +46,17 @@ abstract class LibraryTest {
     /** What is saved, once every change made so far is. */
     internal fun saved(): LibraryData = runBlocking { store.afterChanges { library().first() } }
 
+    /** Every haptic feedback the app asked for. */
+    internal val felt = mutableListOf<HapticFeedbackType>()
+    private val haptics = object : HapticFeedback {
+        override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
+            felt += hapticFeedbackType
+        }
+    }
+
     internal fun library(tab: LibraryTab, block: ComposeUiTest.() -> Unit) = runComposeUiTest {
         runBlocking { store.addStarterExercises() }
-        setContent { App(store) }
+        setContent { CompositionLocalProvider(LocalHapticFeedback provides haptics) { App(store) } }
         openLibrary(tab)
         block()
     }
