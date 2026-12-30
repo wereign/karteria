@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -66,7 +67,7 @@ import com.wereign.karteria.ui.onColor
 import com.wereign.karteria.ui.shrinkWhenPressed
 import kotlinx.coroutines.flow.first
 
-private val CARD_GAP = 12.dp
+private val CARD_GAP = 10.dp
 
 @Composable
 internal fun RoutineEditorScreen(
@@ -87,8 +88,8 @@ internal fun RoutineEditorScreen(
     var adding by rememberSaveable(stateSaver = AddDraft.Saver) { mutableStateOf<AddDraft?>(null) }
     // The one card that is open, by the ID of its item, and which of its rows.
     var openItem by rememberSaveable { mutableStateOf<String?>(null) }
-    var openGroup by rememberSaveable { mutableStateOf(TargetGroup.SetsAndReps) }
-    if (reordering.dragged != null) LaunchedEffect(Unit) { openItem = null }
+    var openGroup by rememberSaveable { mutableStateOf<TargetGroup?>(null) }
+    val room = rememberRoomForClosing(scroll, reordering, index = exercises.indexOfFirst { it.id == openItem }, onClose = { openItem = null })
 
     // A new exercise takes a moment to reach the library, and shows up only then.
     if (editor.hasNewExercise && exercises.all { library.exercise(it.exerciseId) != null }) {
@@ -153,18 +154,21 @@ internal fun RoutineEditorScreen(
                 onFigure = editor::setFigure,
             )
             SectionTitle("Exercises", Modifier.padding(top = 6.dp), style = KarteriaTheme.type.h2)
-            Column(verticalArrangement = Arrangement.spacedBy(CARD_GAP)) {
+            Column(Modifier.padding(top = room.above, bottom = room.below), verticalArrangement = Arrangement.spacedBy(CARD_GAP)) {
                 val ids = exercises.map { it.id }
                 exercises.forEachIndexed { index, item ->
                     val exercise = library.exercise(item.exerciseId) ?: return@forEachIndexed
                     key(item.id) {
                         ExerciseCard(
                             exercise, item, index, ids, library.settings.weightUnit, routine.visibleColor(), reordering,
-                            open = openGroup.takeIf { item.id == openItem },
-                            onOpen = { group ->
-                                openItem = item.id.takeIf { group != null }
-                                if (group != null) openGroup = group
+                            isOpen = item.id == openItem,
+                            group = openGroup.takeIf { item.id == openItem },
+                            onToggle = {
+                                openItem = item.id.takeIf { it != openItem }
+                                openGroup = null
                             },
+                            onGroup = { openGroup = it },
+                            onBodyHeight = { room.bodyHeight = it },
                             onChange = editor::change,
                             onRemove = { editor.remove(item) },
                             onMove = editor::move,
@@ -182,6 +186,39 @@ internal fun RoutineEditorScreen(
             }
         }
     }
+}
+
+/**
+ * Dragging starts by closing the open card. Until the drag is over, empty space of the same height takes
+ * its place, so that nothing moves under the finger.
+ */
+private class RoomForClosing {
+    var above by mutableStateOf(0.dp)
+    var below by mutableStateOf(0.dp)
+    var bodyHeight = 0
+}
+
+/** [index] is that of the open card, or -1. */
+@Composable
+private fun rememberRoomForClosing(scroll: ScrollState, reordering: Reordering, index: Int, onClose: () -> Unit): RoomForClosing {
+    val room = remember { RoomForClosing() }
+    val density = LocalDensity.current
+    val dragged = reordering.dragged
+    LaunchedEffect(dragged != null) {
+        if (dragged != null && index >= 0) {
+            val height = with(density) { room.bodyHeight.toDp() }
+            if (index < dragged) room.above = height else room.below = height
+            onClose()
+        } else if (dragged == null) {
+            // At the start of a frame, so that the page scrolls and shrinks at once.
+            withFrameNanos {
+                scroll.dispatchRawDelta(-with(density) { room.above.toPx() })
+                room.above = 0.dp
+                room.below = 0.dp
+            }
+        }
+    }
+    return room
 }
 
 @Composable

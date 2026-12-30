@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -33,7 +34,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import com.wereign.karteria.ui.Shapes
 import kotlin.math.abs
 
 private val EDGE = 70.dp
@@ -57,6 +57,8 @@ internal val PASSING_FEEDBACK = HapticFeedbackType.VirtualKey
  * The phone gives a pulse when an item is picked up and a tick for every place it passes.
  */
 @Stable
+internal val ReorderableShape = RoundedCornerShape(20.dp)
+
 internal class Reordering(
     private val scroll: ScrollState,
     private val haptics: HapticFeedback,
@@ -90,14 +92,10 @@ internal class Reordering(
         viewport = bounds
     }
 
-    /** Closing an open card while dragging moves the ones below it, but the dragged one stays at the finger. */
+    /** The page keeps the dragged item in place when another one closes, so only the places change. */
     fun setHeight(id: String, height: Int) {
         if (heights.put(id, height) == height) return
-        val index = dragged ?: return
-        val before = tops[index]
-        measure()
-        fingerStart += tops[index] - before
-        update()
+        if (dragged != null) measure()
     }
 
     private fun measure() {
@@ -213,7 +211,7 @@ internal fun Modifier.reorderable(reordering: Reordering, id: String, index: Int
                 scaleX = 1.02f
                 scaleY = 1.02f
                 shadowElevation = 16.dp.toPx()
-                shape = Shapes.card
+                shape = ReorderableShape
             }
         }
 }

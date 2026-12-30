@@ -1,5 +1,8 @@
 package com.wereign.karteria
 
+import com.wereign.karteria.data.Muscle
+import com.wereign.karteria.data.Equipment
+import com.wereign.karteria.data.Exercise
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asSkiaBitmap
@@ -102,8 +105,11 @@ class PageSheet {
         picture("routines")
         onNodeWithText("Push day").performClick()
         picture("routine-edit")
+        onNodeWithContentDescription("Bench press, 4 sets, 8 reps, 60 kilograms, 2 minutes rest").performScrollTo().performClick()
+        picture("routine-card-open")
         onNodeWithContentDescription("Sets and reps of Bench press, 4 × 8").performScrollTo().performClick()
         picture("routine-edit-open")
+        onNodeWithContentDescription("Incline dumbbell press, 3 sets, 9 reps, 22.5 kilograms, 1 minute 30 seconds rest").performScrollTo().performClick()
         onNodeWithContentDescription("Weight of Incline dumbbell press, 22.5").performScrollTo().performClick()
         onNodeWithContentDescription("Weight of Incline dumbbell press").performScrollTo().performClick()
         picture("routine-edit-typing")
@@ -133,6 +139,10 @@ class PageSheet {
         onNodeWithContentDescription("Close").performClick()
         waitForIdle()
         onNodeWithContentDescription("Back").performClick()
+        onNodeWithText("Arms").performClick()
+        onNodeWithText("Duplicate").performScrollTo()
+        picture("routine-arms")
+        onNodeWithContentDescription("Back").performClick()
         onNodeWithText("New routine").performClick()
         waitUntil(timeoutMillis = 10_000) { onAllNodes(hasText("Name") or hasContentDescription("Name")).fetchSemanticsNodes().isNotEmpty() }
         picture("routine-new")
@@ -158,6 +168,18 @@ class PageSheet {
             Triple("Bench press", Weight(60.0), 120), Triple("Incline dumbbell press", Weight(22.5), 90),
             Triple("Lateral raise", Weight(10.0), 60), Triple("Dip", null, 0),
         )
+        val extension = Exercise("Overhead triceps extension", Equipment.Dumbbell, listOf(Muscle.Triceps), emptyList())
+        save(extension)
+        val arms = Routine("Arms", "#4C8DFF", "curl")
+        save(arms)
+        listOf(
+            RoutineExercise(arms.id, exercise("Hammer curl"), 0, 3, 10, Weight(12.5), 60),
+            RoutineExercise(arms.id, exercise("Dip"), 1, 3, 10, null, 90),
+            RoutineExercise(arms.id, extension.id, 2, 3, 12, Weight(25.0), 60),
+            RoutineExercise(arms.id, extension.id, 3, 10, 12, Weight(102.5), 60),
+            RoutineExercise(arms.id, exercise("Dip"), 4, 3, 12, Weight(20.0), 120),
+            RoutineExercise(arms.id, exercise("Barbell curl"), 5, 1, 12, null, 0),
+        ).forEach { save(it) }
         add(Routine("Pull day", "#4C8DFF", "pull"), Triple("Pull-up", null, 120))
         add(Routine("Leg day with a very long name that needs more than one line", "#F5D90A", "squat", "Squat first."))
         add(Routine("Old day", "#2BD967", "curl", archived = true), Triple("Biceps curl", Weight(12.5), 60))

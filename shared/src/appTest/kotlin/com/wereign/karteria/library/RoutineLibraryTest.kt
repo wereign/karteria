@@ -1,24 +1,42 @@
 package com.wereign.karteria.library
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.SaverScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
@@ -26,8 +44,10 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import com.wereign.karteria.data.Exercise
 import com.wereign.karteria.data.Muscle
 import com.wereign.karteria.data.Routine
@@ -98,7 +118,19 @@ class RoutineLibraryTest : LibraryTest() {
         node.performClick()
     }
 
-    /** Taps a row of a card, which opens or closes the numbers behind it. */
+    /** The part of a card that is always there. It is read out as one item that starts with the name. */
+    private fun ComposeUiTest.card(name: String) = onNode(
+        SemanticsMatcher("Card of $name") { node ->
+            node.config.getOrNull(SemanticsProperties.ContentDescription)?.any { it.startsWith("$name, ") } == true
+        },
+    )
+
+    private fun ComposeUiTest.tapCard(name: String) {
+        card(name).performScrollTo().performClick()
+        waitForIdle()
+    }
+
+    /** Taps a row of an open card, which opens or closes the numbers behind it. */
     private fun ComposeUiTest.open(row: String) {
         onNodeWithContentDescription("$row,", substring = true).performScrollTo().performClick()
         waitForIdle()
@@ -146,8 +178,9 @@ class RoutineLibraryTest : LibraryTest() {
         library(LibraryTab.Routines) {
             edit("Push day")
             onNodeWithText("3 exercises · 9 sets").assertIsDisplayed()
-            onNodeWithContentDescription("Rest after Bench press, 1:30").assertExists()
-            onNodeWithText("BW").assertExists()
+            card("Bench press").assertContentDescriptionEquals("Bench press, 4 sets, 8 reps, 60 kilograms, 1 minute 30 seconds rest")
+            card("Push-up").assertContentDescriptionEquals("Push-up, 2 sets, 15 reps, bodyweight")
+            tapCard("Bench press")
             replaceText("Name", "Press day")
             replaceText("Description", "Light")
             open("Sets and reps of Bench press")
@@ -174,6 +207,7 @@ class RoutineLibraryTest : LibraryTest() {
         savePushDay()
         library(LibraryTab.Routines) {
             edit("Push day")
+            tapCard("Bench press")
             open("Rest after Bench press")
             // The keyboard stays away until the number itself is tapped.
             input("Rest after Bench press").assertIsNotFocused()
@@ -198,6 +232,7 @@ class RoutineLibraryTest : LibraryTest() {
         savePushDay()
         library(LibraryTab.Routines) {
             edit("Push day")
+            tapCard("Bench press")
             fun step(direction: String, target: String, times: Int = 1) = repeat(times) {
                 onNodeWithContentDescription("$direction: $target").performScrollTo().performClick()
                 waitForIdle()
@@ -232,45 +267,95 @@ class RoutineLibraryTest : LibraryTest() {
     }
 
     @Test
-    fun onlyOneRowIsOpenAtATime() {
+    fun onlyOneCardAndOneRowAreOpenAtATime() {
         savePushDay()
         library(LibraryTab.Routines) {
             edit("Push day")
-            onNodeWithText("Done").assertDoesNotExist()
+            onNodeWithText("Remove").assertDoesNotExist()
+            tapCard("Bench press")
+            card("Bench press").assert(hasStateDescription("Expanded"))
             open("Sets and reps of Bench press")
-            open("Rest after Lateral raise")
+            open("Rest after Bench press")
             onAllNodes(hasText("Done")).assertCountEquals(1)
-            input("Rest after Lateral raise").assertExists()
+            input("Rest after Bench press").assertExists()
             // Tapping the row again closes it, and so does Done.
-            open("Rest after Lateral raise")
+            open("Rest after Bench press")
             onNodeWithText("Done").assertDoesNotExist()
-            open("Weight of Push-up")
+            open("Weight of Bench press")
             onNodeWithText("Done").performScrollTo().performClick()
             onNodeWithText("Done").assertDoesNotExist()
+
+            open("Weight of Bench press")
+            tapCard("Lateral raise")
+            card("Bench press").assert(hasStateDescription("Collapsed"))
+            // It opens without any of its numbers.
+            onNodeWithText("Done").assertDoesNotExist()
+            onNodeWithContentDescription("Remove Lateral raise").assertExists()
+            tapCard("Lateral raise")
+            onNodeWithContentDescription("Remove Lateral raise").assertDoesNotExist()
         }
     }
 
     @Test
-    fun draggingClosesTheOpenRow() {
+    fun theCardNamesItsUnitsAndLeavesOutWhatIsNotSet() {
+        runBlocking {
+            store.save(push)
+            store.save(RoutineExercise(push.id, exercise("Bench press").id, 0, 1, 1))
+            store.save(RoutineExercise(push.id, exercise("Dip").id, 1, 3, 10, Weight(10.0), 120))
+        }
+        library(LibraryTab.Routines) {
+            edit("Push day")
+            card("Bench press").assertContentDescriptionEquals("Bench press, 1 set, 1 rep")
+            card("Dip").assertContentDescriptionEquals("Dip, 3 sets, 10 reps, 10 kilograms added, 2 minutes rest")
+        }
+    }
+
+    /** Neither a long name nor long numbers get cut off, whatever the size of the text. */
+    @Test
+    fun theNumbersGoBelowTheNameWhenTheyDoNotFitBesideIt() = runComposeUiTest {
+        var width by mutableStateOf(260.dp)
+        setContent {
+            Box(Modifier.width(width)) {
+                BesideOrBelow(
+                    gap = 10.dp,
+                    first = { Box(Modifier.widthIn(min = 90.dp).height(40.dp).testTag("name")) },
+                    second = { Box(Modifier.size(130.dp, 30.dp).testTag("numbers")) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        // Sizes are rounded to whole pixels, hence the small differences allowed below.
+        fun place(tag: String) = onNodeWithTag(tag).getUnclippedBoundsInRoot()
+        assertEquals(260f, place("numbers").right.value, 0.9f)
+        assertTrue(place("name").right <= place("numbers").left)
+        width = 200.dp
+        waitForIdle()
+        assertEquals(0f, place("numbers").left.value, 0.9f)
+        assertTrue(place("name").bottom <= place("numbers").top)
+        assertEquals(130f, place("numbers").width.value, 0.9f)
+    }
+
+    /** Whichever card is open, the grabbed one stays at the finger and in its place until the finger moves. */
+    @Test
+    fun grabbingACardClosesTheOpenOneWithoutMoving() {
         savePushDay()
         library(LibraryTab.Routines) {
             edit("Push day")
-            open("Sets and reps of Bench press")
-            onNodeWithText("Archive").performScrollTo()
-            val grip = onNodeWithContentDescription("Reorder Push-up, 3 of 3")
-            val dp = density.density
-            grip.performTouchInput {
-                down(center)
-                moveBy(Offset(0f, -20 * dp))
+            for (open in listOf("Bench press", "Lateral raise", "Push-up")) {
+                tapCard(open)
+                val grip = onNodeWithContentDescription("Reorder Lateral raise, 2 of 3").performScrollTo()
+                waitForIdle()
+                felt.clear()
+                val before = grip.fetchSemanticsNode().positionInRoot.y
+                grip.performTouchInput { down(center) }
+                waitForIdle()
+                onNodeWithText("Remove").assertDoesNotExist()
+                assertEquals(before, grip.fetchSemanticsNode().positionInRoot.y, 2 * density.density, "with $open open")
+                grip.performTouchInput { up() }
+                waitForIdle()
+                assertEquals(listOf(HapticFeedbackType.GestureThresholdActivate), felt.toList())
+                assertEquals(listOf<String?>("Bench press", "Lateral raise", "Push-up"), names(push))
             }
-            waitForIdle()
-            onNodeWithText("Done").assertDoesNotExist()
-            grip.performTouchInput {
-                repeat(60) { moveBy(Offset(0f, -20 * dp)) }
-                up()
-            }
-            waitFor("Reorder Push-up, 1 of 3")
-            assertEquals(listOf<String?>("Push-up", "Bench press", "Lateral raise"), names(push))
         }
     }
 
@@ -279,6 +364,7 @@ class RoutineLibraryTest : LibraryTest() {
         savePushDay()
         library(LibraryTab.Routines) {
             edit("Push day")
+            tapCard("Bench press")
             for (label in listOf("Sets of", "Reps of", "Weight of", "Rest after")) {
                 if (label != "Reps of") open(if (label == "Sets of") "Sets and reps of Bench press" else "$label Bench press")
                 input("$label Bench press").performScrollTo().performClick()
@@ -300,8 +386,10 @@ class RoutineLibraryTest : LibraryTest() {
         runBlocking { store.save(Settings(weightUnit = WeightUnit.Pounds)) }
         library(LibraryTab.Routines) {
             edit("Push day")
-            onAllNodes(hasText("Weight (lb)")).assertCountEquals(2)
-            onAllNodes(hasText("Added lb")).assertCountEquals(1)
+            tapCard("Push-up")
+            onNodeWithText("Added lb").assertExists()
+            tapCard("Bench press")
+            onNodeWithText("Weight (lb)").assertExists()
             open("Weight of Bench press")
             replaceText("Weight of Bench press", "135")
             assertEquals("135", saved().exercisesOf(push).first().targetWeight?.format(WeightUnit.Pounds))
@@ -461,8 +549,10 @@ class RoutineLibraryTest : LibraryTest() {
         savePushDay()
         library(LibraryTab.Routines) {
             edit("Push day")
+            onNodeWithContentDescription("Remove Lateral raise").assertDoesNotExist()
+            tapCard("Lateral raise")
             onNodeWithContentDescription("Remove Lateral raise").performScrollTo().performClick()
-            onNodeWithText("Lateral raise").assertDoesNotExist()
+            card("Lateral raise").assertDoesNotExist()
             assertEquals(listOf<String?>("Bench press", "Push-up"), names(push))
         }
     }
@@ -623,6 +713,7 @@ class RoutineLibraryTest : LibraryTest() {
             waitForHeading("Edit copy")
             waitFor("3 exercises · 9 sets")
             input("Name").assertTextEquals("Push day copy")
+            tapCard("Bench press")
             open("Sets and reps of Bench press")
             replaceText("Sets of Bench press", "9")
             replaceText("Name", "Other day")

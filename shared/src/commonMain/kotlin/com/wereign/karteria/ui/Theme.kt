@@ -33,6 +33,8 @@ data class KarteriaType(
     val secondary: TextStyle,
     val button: TextStyle,
     val label: TextStyle,
+    /** Large numbers that share a line with a name. */
+    val figure: TextStyle,
 )
 
 /** For names in lists and other text that should stand out a little. */
@@ -89,6 +91,12 @@ private fun karteriaType(): KarteriaType {
         secondary = TextStyle(fontFamily = text, fontSize = 14.sp),
         button = TextStyle(fontFamily = text, fontSize = 17.sp, fontWeight = FontWeight.Bold),
         label = TextStyle(fontFamily = text, fontSize = 15.sp, fontWeight = FontWeight.Bold),
+        figure = TextStyle(
+            fontFamily = archivo(width = 106f, FontWeight.ExtraBold),
+            fontSize = 22.sp,
+            fontWeight = FontWeight.ExtraBold,
+            lineHeight = 25.sp,
+        ).tabular,
     )
 }
 
