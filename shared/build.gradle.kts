@@ -45,6 +45,7 @@ kotlin {
             implementation(libs.compose.material3)
             implementation(libs.compose.ui)
             implementation(libs.compose.components.resources)
+            implementation(libs.navigation.compose)
             implementation(libs.androidx.room3.runtime)
             implementation(libs.androidx.sqlite.bundled)
             api(libs.kotlinx.coroutines.core)
@@ -52,14 +53,18 @@ kotlin {
         commonTest.dependencies {
             implementation(libs.kotlin.test)
         }
-        // Storage tests, shared by the desktop and Android device tests.
+        // Storage and app tests, shared by the desktop and Android device tests.
         jvmTest {
-            kotlin.srcDir("src/storeTest/kotlin")
+            kotlin.srcDir("src/appTest/kotlin")
         }
         getByName("androidDeviceTest") {
-            kotlin.srcDir("src/storeTest/kotlin")
+            kotlin.srcDir("src/appTest/kotlin")
             dependencies {
+                // Newer than the one Compose brings along, which crashes on Android 17.
+                implementation(libs.androidx.test.espresso)
                 implementation(libs.androidx.test.runner)
+                implementation(libs.compose.ui.test)
+                implementation(libs.compose.ui.test.manifest)
                 implementation(libs.kotlin.test.junit)
             }
         }

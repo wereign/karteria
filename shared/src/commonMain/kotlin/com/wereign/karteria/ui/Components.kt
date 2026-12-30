@@ -6,7 +6,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -128,13 +127,6 @@ fun TextInput(
             ) { field() }
         },
     )
-}
-
-/** Shows where keyboard focus is. */
-@Composable
-fun Modifier.focusOutline(interactions: InteractionSource, shape: Shape): Modifier {
-    val focused by interactions.collectIsFocusedAsState()
-    return if (focused) border(3.dp, KarteriaTheme.colors.focus, shape) else this
 }
 
 @Composable

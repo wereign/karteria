@@ -63,7 +63,7 @@ fun KarteriaTheme(theme: Theme = Theme.Dark, content: @Composable () -> Unit) {
             LocalType provides type,
             LocalContentColor provides colors.ink,
             LocalTextStyle provides type.body,
-            content = content,
+            content = { TrackKeyboardUse(content) },
         )
     }
 }

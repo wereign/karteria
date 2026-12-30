@@ -9,10 +9,19 @@ import androidx.activity.enableEdgeToEdge
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        // The app is always dark, so keep the system bar icons light.
-        val barStyle = SystemBarStyle.dark(Color.TRANSPARENT)
-        enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
+        styleSystemBars(isDark = true)
         super.onCreate(savedInstanceState)
-        setContent { App() }
+        val store = (application as KarteriaApplication).store
+        setContent { App(store, onDarkChange = ::styleSystemBars) }
+    }
+
+    /** Light icons on the dark theme and dark icons on the light one, whatever the phone's own theme is. */
+    private fun styleSystemBars(isDark: Boolean) {
+        val style = if (isDark) {
+            SystemBarStyle.dark(Color.TRANSPARENT)
+        } else {
+            SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+        }
+        enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
     }
 }
