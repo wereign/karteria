@@ -45,3 +45,9 @@ Or, with USB debugging on and the phone plugged in, build and install it:
 ```powershell
 .\gradlew.bat :androidApp:installDebug
 ```
+
+## Your data
+
+Everything is stored on the device. On Windows it's in `%LOCALAPPDATA%\karteria\karteria.db`, and on Android it's in the app's private storage.
+
+The database layout for each version is exported to `shared/schemas`. Commit changes there, because future upgrades of saved data depend on them.

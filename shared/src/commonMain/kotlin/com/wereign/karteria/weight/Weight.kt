@@ -3,7 +3,11 @@ package com.wereign.karteria.weight
 import kotlin.jvm.JvmInline
 import kotlin.math.roundToLong
 
-/** [kilogramsPerUnit] uses the exact international definition of the pound. */
+/**
+ * [kilogramsPerUnit] uses the exact international definition of the pound.
+ *
+ * The constant names are saved in the database, so never rename them.
+ */
 enum class WeightUnit(val symbol: String, val kilogramsPerUnit: Double) {
     Kilograms("kg", 1.0),
     Pounds("lb", 0.45359237),
