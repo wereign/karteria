@@ -57,10 +57,19 @@ fun PhoneLayout(
             modifier = Modifier
                 .weight(1f)
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
+            // Pages switch instantly. The back gesture has its own transitions, and by default Android
+            // shrinks the old page towards the centre.
             enterTransition = { EnterTransition.None },
             exitTransition = { ExitTransition.None },
+            predictivePopEnterTransition = { EnterTransition.None },
+            predictivePopExitTransition = { ExitTransition.None },
         ) {
-            for (page in Page.entries) composable(page.route) { pageContent(page) }
+            for (page in Page.entries) {
+                composable(page.route) {
+                    // Both pages exist for a moment while switching, so each one hides what is behind it.
+                    Box(Modifier.fillMaxSize().background(KarteriaTheme.colors.background)) { pageContent(page) }
+                }
+            }
         }
         NavigationBar(selected, onSelect = navController::open)
     }
