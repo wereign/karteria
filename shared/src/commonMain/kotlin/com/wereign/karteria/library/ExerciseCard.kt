@@ -19,9 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,6 +27,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -36,9 +35,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -59,7 +58,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wereign.karteria.data.Equipment
@@ -70,28 +68,18 @@ import com.wereign.karteria.ui.IconAction
 import com.wereign.karteria.ui.KarteriaIcons
 import com.wereign.karteria.ui.KarteriaTheme
 import com.wereign.karteria.ui.QuietButton
-import com.wereign.karteria.ui.Shapes
-import com.wereign.karteria.ui.SmallPrimaryButton
 import com.wereign.karteria.ui.focusOutline
 import com.wereign.karteria.ui.strong
 import com.wereign.karteria.ui.tabular
-import com.wereign.karteria.weight.Weight
 import com.wereign.karteria.weight.WeightUnit
-
-/** The rows of an open card. Tapping one opens the numbers behind it. */
-internal enum class TargetGroup(val targets: List<Target>, val icon: ImageVector) {
-    SetsAndReps(listOf(Target.Sets, Target.Reps), KarteriaIcons.Library),
-    Weight(listOf(Target.Weight), KarteriaIcons.Workout),
-    Rest(listOf(Target.Rest), KarteriaIcons.Stopwatch),
-}
 
 /** Shown while there is no weight. */
 internal fun noWeight(isBodyweight: Boolean) = if (isBodyweight) "BW" else "–"
 
 /**
  * An exercise in the routine being edited. Closed it is short, so that dragging it past others takes
- * little. Open it has a row for each target, and the numbers of the row in [group] can be changed.
- * [color] is the routine's, and [onBodyHeight] gets the height of what closing the card takes away.
+ * little. Open it has its targets ready to change, in place of the ones it shows when closed.
+ * [color] is the routine's, and [onExtraHeight] gets how much shorter the open card would be if closed.
  */
 @Composable
 internal fun ExerciseCard(
@@ -103,10 +91,8 @@ internal fun ExerciseCard(
     color: Color,
     reordering: Reordering,
     isOpen: Boolean,
-    group: TargetGroup?,
     onToggle: () -> Unit,
-    onGroup: (TargetGroup?) -> Unit,
-    onBodyHeight: (Int) -> Unit,
+    onExtraHeight: (Int) -> Unit,
     onChange: (RoutineExercise) -> Unit,
     onRemove: () -> Unit,
     onMove: (from: Int, to: Int) -> Unit,
@@ -114,9 +100,11 @@ internal fun ExerciseCard(
     val colors = KarteriaTheme.colors
     val isDragged = reordering.dragged == index
     val isBodyweight = exercise.equipment == Equipment.Bodyweight
+    val closedHeight = remember { intArrayOf(0) }
     Column(
         modifier = Modifier
             .reorderable(reordering, item.id, index)
+            .onSizeChanged { if (isOpen) onExtraHeight(it.height - closedHeight[0]) }
             .fillMaxWidth()
             .clip(ReorderableShape)
             .background(colors.card)
@@ -124,21 +112,17 @@ internal fun ExerciseCard(
             .then(if (isDragged) Modifier.border(2.dp, colors.strongLine, ReorderableShape) else Modifier)
             .padding(start = 6.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Grip(exercise.name, index, ids, reordering, onMove)
-            Header(exercise.name, item, unit, isBodyweight, isOpen, onToggle)
+        // Aligned to the top, so the grip stays at the finger when the card opens or closes.
+        Row {
+            Grip(exercise.name, index, ids, reordering, onMove, Modifier.padding(vertical = 10.dp))
+            Header(exercise.name, item, unit, isBodyweight, isOpen, onToggle, onClosedHeight = { closedHeight[0] = it })
         }
         if (isOpen) {
-            Column(Modifier.onSizeChanged { onBodyHeight(it.height) }) {
-                Targets(exercise.name, item, unit, isBodyweight, group, onGroup)
-                if (group != null) {
-                    key(group) { TargetEditor(group, exercise.name, item, unit, isBodyweight, onChange, onDone = { onGroup(null) }) }
-                }
-                QuietButton(
-                    "Remove", KarteriaIcons.Delete, onRemove,
-                    Modifier.padding(horizontal = 12.dp, vertical = 6.dp).heightIn(min = 48.dp), label = "Remove ${exercise.name}",
-                )
-            }
+            TargetEditor(exercise.name, item, unit, isBodyweight, onChange)
+            QuietButton(
+                "Remove", KarteriaIcons.Delete, onRemove,
+                Modifier.padding(start = 6.dp, bottom = 6.dp).heightIn(min = 48.dp), label = "Remove ${exercise.name}",
+            )
         }
     }
 }
@@ -152,11 +136,14 @@ private fun Header(
     isBodyweight: Boolean,
     isOpen: Boolean,
     onToggle: () -> Unit,
+    onClosedHeight: (Int) -> Unit,
 ) {
     val interactions = remember { MutableInteractionSource() }
     val rest = item.restSeconds?.takeIf { it > 0 }
-    BesideOrBelow(
-        gap = 10.dp,
+    val title = @Composable {
+        Text(name, style = KarteriaTheme.type.body.copy(fontSize = 15.5.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold))
+    }
+    HeaderLayout(
         modifier = Modifier
             .fillMaxWidth()
             .focusOutline(interactions, ReorderableShape)
@@ -168,10 +155,11 @@ private fun Header(
                 onClick { onToggle(); true }
             }
             .heightIn(min = 68.dp)
-            .padding(top = 8.dp, end = 14.dp, bottom = 8.dp),
-        first = {
+            .padding(end = 14.dp),
+        onClosedHeight = onClosedHeight,
+        details = {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(name, style = KarteriaTheme.type.body.copy(fontSize = 15.5.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold))
+                title()
                 if (rest != null) {
                     Text(
                         "${minutes(rest)} rest",
@@ -181,36 +169,55 @@ private fun Header(
                 }
             }
         },
-        second = { Formula(item, unit, isBodyweight) },
+        numbers = { Formula(item, unit, isBodyweight) },
+        title = title.takeIf { isOpen },
     )
 }
 
-/** [second] goes to the right of [first], or below it when too little width would be left for [first]. */
+/**
+ * [numbers] go to the right of [details], or below them when too little width would be left for [details].
+ * With a [title] only that is shown, at the place where the details would begin.
+ */
 @Composable
-internal fun BesideOrBelow(gap: Dp, first: @Composable () -> Unit, second: @Composable () -> Unit, modifier: Modifier) {
+internal fun HeaderLayout(
+    details: @Composable () -> Unit,
+    numbers: @Composable () -> Unit,
+    title: (@Composable () -> Unit)?,
+    onClosedHeight: (Int) -> Unit,
+    modifier: Modifier,
+) {
     Layout(
         content = {
-            Box { first() }
-            Box { second() }
+            Box { details() }
+            Box { numbers() }
+            if (title != null) Box { title() }
         },
         modifier = modifier,
-    ) { (firstPart, secondPart), constraints ->
-        val space = gap.roundToPx()
-        val loose = constraints.copy(minWidth = 0, minHeight = 0)
-        val left = constraints.maxWidth - space - secondPart.maxIntrinsicWidth(Constraints.Infinity)
-        // As narrow as it can get, the first part is as wide as its longest word.
-        val isBeside = left >= maxOf(constraints.maxWidth * 2 / 5, firstPart.minIntrinsicWidth(Constraints.Infinity))
-        val b = secondPart.measure(loose)
-        val a = firstPart.measure(if (isBeside) loose.copy(maxWidth = left) else loose)
-        val content = if (isBeside) maxOf(a.height, b.height) else a.height + space / 2 + b.height
-        val height = maxOf(content, constraints.minHeight)
-        layout(constraints.maxWidth, height) {
-            if (isBeside) {
-                a.placeRelative(0, (height - a.height) / 2)
-                b.placeRelative(constraints.maxWidth - b.width, (height - b.height) / 2)
-            } else {
-                a.placeRelative(0, (height - content) / 2)
-                b.placeRelative(0, (height - content) / 2 + a.height + space / 2)
+    ) { parts, constraints ->
+        val (first, second) = parts
+        val gap = 10.dp.roundToPx()
+        val edge = 8.dp.roundToPx()
+        val width = constraints.maxWidth
+        val left = width - gap - second.maxIntrinsicWidth(Constraints.Infinity)
+        // As narrow as they can get, the details are as wide as their longest word.
+        val isBeside = left >= maxOf(width * 2 / 5, first.minIntrinsicWidth(Constraints.Infinity))
+        val firstWidth = if (isBeside) left else width
+        val firstHeight = first.maxIntrinsicHeight(firstWidth)
+        val secondHeight = second.maxIntrinsicHeight(width)
+        val content = if (isBeside) maxOf(firstHeight, secondHeight) else firstHeight + gap / 2 + secondHeight
+        val closedHeight = maxOf(content + 2 * edge, constraints.minHeight)
+        onClosedHeight(closedHeight)
+        val firstTop = if (isBeside) (closedHeight - firstHeight) / 2 else (closedHeight - content) / 2
+        if (parts.size > 2) {
+            val alone = parts[2].measure(Constraints(maxWidth = width))
+            layout(width, maxOf(firstTop + alone.height + edge, constraints.minHeight)) { alone.placeRelative(0, firstTop) }
+        } else {
+            val a = first.measure(Constraints(maxWidth = firstWidth))
+            val b = second.measure(Constraints(maxWidth = width))
+            layout(width, closedHeight) {
+                a.placeRelative(0, firstTop)
+                if (isBeside) b.placeRelative(width - b.width, (closedHeight - b.height) / 2)
+                else b.placeRelative(0, firstTop + firstHeight + gap / 2)
             }
         }
     }
@@ -279,51 +286,6 @@ private fun BigNumber(number: String, unit: String?, isFirst: Boolean = false) {
 }
 
 @Composable
-private fun Targets(
-    name: String,
-    item: RoutineExercise,
-    unit: WeightUnit,
-    isBodyweight: Boolean,
-    open: TargetGroup?,
-    onOpen: (TargetGroup?) -> Unit,
-) {
-    val colors = KarteriaTheme.colors
-    val view = remember { BringIntoViewRequester() }
-    LaunchedEffect(view) {
-        // It has to have its place on the page before that can be scrolled to.
-        withFrameNanos { }
-        view.bringIntoView()
-    }
-    Column(
-        Modifier
-            .bringIntoViewRequester(view)
-            .padding(start = 12.dp, top = 4.dp, end = 12.dp)
-            .clip(Shapes.input)
-            .border(1.dp, colors.line, Shapes.input),
-    ) {
-        for (group in TargetGroup.entries) {
-            if (group.ordinal > 0) HorizontalDivider(color = colors.line)
-            val isOpen = group == open
-            val onClick = { onOpen(group.takeUnless { isOpen }) }
-            when (group) {
-                TargetGroup.SetsAndReps -> TargetRow(
-                    "Sets × reps", "${item.targetSets} × ${item.targetReps}", "Sets and reps of $name", group.icon, isOpen, onClick,
-                )
-                TargetGroup.Weight -> TargetRow(
-                    Target.Weight.label(unit, isBodyweight),
-                    item.targetWeight?.format(unit) ?: noWeight(isBodyweight),
-                    "Weight of $name", group.icon, isOpen, onClick, isEmpty = item.targetWeight == null,
-                )
-                TargetGroup.Rest -> TargetRow(
-                    "Rest", item.restSeconds?.takeIf { it > 0 }?.let(::minutes) ?: "Off",
-                    "Rest after $name", group.icon, isOpen, onClick,
-                )
-            }
-        }
-    }
-}
-
-@Composable
 internal fun MuscleTags(muscles: List<Muscle>) {
     val shape = RoundedCornerShape(10.dp)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -337,105 +299,88 @@ internal fun MuscleTags(muscles: List<Muscle>) {
     }
 }
 
-@Composable
-private fun TargetRow(
-    label: String,
-    value: String,
-    description: String,
-    icon: ImageVector,
-    isOpen: Boolean,
-    onClick: () -> Unit,
-    isEmpty: Boolean = false,
-) {
-    val colors = KarteriaTheme.colors
-    val interactions = remember { MutableInteractionSource() }
-    // On the open row the two card colours change places, so its parts still stand out.
-    val raised = if (isOpen) colors.card else colors.raisedCard
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .focusOutline(interactions, Shapes.input)
-            .background(if (isOpen) colors.raisedCard else Color.Transparent)
-            .clickable(interactions, indication = null, role = Role.Button, onClick = onClick)
-            .semantics {
-                contentDescription = "$description, $value"
-                stateDescription = if (isOpen) "Open" else "Closed"
-            }
-            .heightIn(min = 56.dp)
-            .padding(start = 12.dp, top = 8.dp, end = 10.dp, bottom = 8.dp),
-    ) {
-        Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(raised), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp))
-        }
-        Text(label, Modifier.weight(1f), style = KarteriaTheme.type.body.strong)
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.clip(CircleShape).background(raised).heightIn(min = 40.dp).padding(horizontal = 16.dp),
-        ) {
-            Text(value, color = if (isEmpty) colors.muted else colors.ink, style = numberStyle())
-        }
-    }
-}
-
-/** Changes the numbers of one row, by typing or in steps. */
+/** A row for each target, to change by typing or in steps. */
 @Composable
 private fun TargetEditor(
-    group: TargetGroup,
     name: String,
     item: RoutineExercise,
     unit: WeightUnit,
     isBodyweight: Boolean,
     onChange: (RoutineExercise) -> Unit,
-    onDone: () -> Unit,
 ) {
-    val view = remember { BringIntoViewRequester() }
-    // All of it stays in view, also once the keyboard has come up.
-    LaunchedEffect(view, WindowInsets.ime.getBottom(LocalDensity.current)) {
+    val all = remember { BringIntoViewRequester() }
+    val rows = remember { Target.entries.associateWith { BringIntoViewRequester() } }
+    var typing by remember { mutableStateOf<Target?>(null) }
+    LaunchedEffect(all, WindowInsets.ime.getBottom(LocalDensity.current)) {
         // It has to have its place on the page before that can be scrolled to.
         withFrameNanos { }
-        view.bringIntoView()
+        all.bringIntoView()
+        // Next to a keyboard there may not be room for all of it.
+        typing?.let { rows.getValue(it).bringIntoView() }
     }
-    Column(
-        horizontalAlignment = Alignment.End,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier
-            .bringIntoViewRequester(view)
-            .padding(start = 12.dp, top = 12.dp, end = 12.dp)
-            .border(1.dp, KarteriaTheme.colors.strongLine, Shapes.input)
-            .padding(start = 14.dp, top = 8.dp, end = 8.dp, bottom = 8.dp),
-    ) {
-        for (target in group.targets) {
-            val description = if (target == Target.Rest) "Rest after $name" else "${target.name} of $name"
-            var steps by remember { mutableIntStateOf(0) }
-            fun step(direction: Int) {
-                onChange(item.stepped(target, direction, unit))
-                steps++
-            }
-            FlowRow(
-                horizontalArrangement = Arrangement.SpaceBetween,
-                itemVerticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(target.label(unit, isBodyweight), style = KarteriaTheme.type.body.strong)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val background = KarteriaTheme.colors.raisedCard
-                    IconAction(KarteriaIcons.Minus, "Lower: $description", { step(-1) }, size = 48.dp, background = background)
-                    NumberField(
-                        target, item, unit, description, noWeight(isBodyweight), onChange,
-                        Modifier.width(with(LocalDensity.current) { 76.sp.toDp() }), steps,
-                    )
-                    IconAction(KarteriaIcons.Plus, "Raise: $description", { step(1) }, size = 48.dp, background = background)
+    // With large text every label is above its number, so that the numbers still line up.
+    val isRoomy = LocalDensity.current.fontScale <= 1.1f
+    Column(Modifier.bringIntoViewRequester(all).padding(start = 14.dp, end = 12.dp)) {
+        for (target in Target.entries) {
+            val label = if (target == Target.Rest && typing != target) "Rest" else target.label(unit, isBodyweight)
+            val row = Modifier
+                .bringIntoViewRequester(rows.getValue(target))
+                .onFocusChanged { if (it.hasFocus) typing = target else if (typing == target) typing = null }
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+            val stepper = @Composable { TargetStepper(target, name, item, unit, isBodyweight, onChange) }
+            if (isRoomy) {
+                Row(row, verticalAlignment = Alignment.CenterVertically) {
+                    Text(label, Modifier.weight(1f), style = KarteriaTheme.type.body.strong)
+                    stepper()
+                }
+            } else {
+                Column(row.padding(bottom = 8.dp)) {
+                    Text(label, style = KarteriaTheme.type.body.strong)
+                    stepper()
                 }
             }
         }
-        SmallPrimaryButton("Done", onDone, Modifier.heightIn(min = 48.dp))
     }
 }
 
 @Composable
-private fun Grip(name: String, index: Int, ids: List<String>, reordering: Reordering, onMove: (Int, Int) -> Unit) {
+private fun TargetStepper(
+    target: Target,
+    name: String,
+    item: RoutineExercise,
+    unit: WeightUnit,
+    isBodyweight: Boolean,
+    onChange: (RoutineExercise) -> Unit,
+) {
+    var steps by remember { mutableIntStateOf(0) }
+    fun step(direction: Int) {
+        onChange(item.stepped(target, direction, unit))
+        steps++
+    }
+    val what = target.name.lowercase()
+    val background = KarteriaTheme.colors.raisedCard
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconAction(KarteriaIcons.Minus, "Decrease $what for $name", { step(-1) }, size = 48.dp, background = background)
+        NumberField(
+            target, item, unit, if (target == Target.Rest) "Rest after $name" else "${target.name} of $name", noWeight(isBodyweight), onChange,
+            // Wide enough for any number, so the buttons stay where they are.
+            Modifier.width(with(LocalDensity.current) { 76.sp.toDp() }), steps,
+            shown = item.restSeconds?.takeIf { it > 0 }.let { if (it == null) "Off" else minutes(it) }.takeIf { target == Target.Rest },
+        )
+        IconAction(KarteriaIcons.Plus, "Increase $what for $name", { step(1) }, size = 48.dp, background = background)
+    }
+}
+
+@Composable
+private fun Grip(
+    name: String,
+    index: Int,
+    ids: List<String>,
+    reordering: Reordering,
+    onMove: (Int, Int) -> Unit,
+    modifier: Modifier,
+) {
     val interactions = remember { MutableInteractionSource() }
     val haptics = LocalHapticFeedback.current
 
@@ -448,7 +393,7 @@ private fun Grip(name: String, index: Int, ids: List<String>, reordering: Reorde
 
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier
+        modifier = modifier
             .size(48.dp)
             .focusOutline(interactions, RoundedCornerShape(12.dp))
             .semantics {

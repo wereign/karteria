@@ -107,10 +107,7 @@ class PageSheet {
         picture("routine-edit")
         onNodeWithContentDescription("Bench press, 4 sets, 8 reps, 60 kilograms, 2 minutes rest").performScrollTo().performClick()
         picture("routine-card-open")
-        onNodeWithContentDescription("Sets and reps of Bench press, 4 × 8").performScrollTo().performClick()
-        picture("routine-edit-open")
         onNodeWithContentDescription("Incline dumbbell press, 3 sets, 9 reps, 22.5 kilograms, 1 minute 30 seconds rest").performScrollTo().performClick()
-        onNodeWithContentDescription("Weight of Incline dumbbell press, 22.5").performScrollTo().performClick()
         onNodeWithContentDescription("Weight of Incline dumbbell press").performScrollTo().performClick()
         picture("routine-edit-typing")
         onNodeWithContentDescription("Reorder Lateral raise, 3 of 4").performScrollTo().performTouchInput {

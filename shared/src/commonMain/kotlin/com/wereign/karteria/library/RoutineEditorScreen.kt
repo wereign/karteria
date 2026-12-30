@@ -50,6 +50,9 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import com.wereign.karteria.data.Routine
 import com.wereign.karteria.ui.ExerciseFigure
 import com.wereign.karteria.ui.KarteriaIcons
@@ -86,10 +89,14 @@ internal fun RoutineEditorScreen(
     val totals = count(exercises.size, "exercise") + if (sets > 0) " · ${count(sets, "set")}" else ""
 
     var adding by rememberSaveable(stateSaver = AddDraft.Saver) { mutableStateOf<AddDraft?>(null) }
-    // The one card that is open, by the ID of its item, and which of its rows.
+    // The one card that is open, by the ID of its item.
     var openItem by rememberSaveable { mutableStateOf<String?>(null) }
-    var openGroup by rememberSaveable { mutableStateOf<TargetGroup?>(null) }
     val room = rememberRoomForClosing(scroll, reordering, index = exercises.indexOfFirst { it.id == openItem }, onClose = { openItem = null })
+    NavigationBackHandler(
+        state = rememberNavigationEventState(NavigationEventInfo.None),
+        isBackEnabled = openItem != null,
+        onBackCompleted = { openItem = null },
+    )
 
     // A new exercise takes a moment to reach the library, and shows up only then.
     if (editor.hasNewExercise && exercises.all { library.exercise(it.exerciseId) != null }) {
@@ -162,13 +169,8 @@ internal fun RoutineEditorScreen(
                         ExerciseCard(
                             exercise, item, index, ids, library.settings.weightUnit, routine.visibleColor(), reordering,
                             isOpen = item.id == openItem,
-                            group = openGroup.takeIf { item.id == openItem },
-                            onToggle = {
-                                openItem = item.id.takeIf { it != openItem }
-                                openGroup = null
-                            },
-                            onGroup = { openGroup = it },
-                            onBodyHeight = { room.bodyHeight = it },
+                            onToggle = { openItem = item.id.takeIf { it != openItem } },
+                            onExtraHeight = { room.extraHeight = it },
                             onChange = editor::change,
                             onRemove = { editor.remove(item) },
                             onMove = editor::move,
@@ -189,13 +191,13 @@ internal fun RoutineEditorScreen(
 }
 
 /**
- * Dragging starts by closing the open card. Until the drag is over, empty space of the same height takes
- * its place, so that nothing moves under the finger.
+ * Dragging starts by closing the open card. Until the drag is over, empty space takes the place of what is
+ * gone, so that nothing moves under the finger.
  */
 private class RoomForClosing {
     var above by mutableStateOf(0.dp)
     var below by mutableStateOf(0.dp)
-    var bodyHeight = 0
+    var extraHeight = 0
 }
 
 /** [index] is that of the open card, or -1. */
@@ -206,7 +208,7 @@ private fun rememberRoomForClosing(scroll: ScrollState, reordering: Reordering, 
     val dragged = reordering.dragged
     LaunchedEffect(dragged != null) {
         if (dragged != null && index >= 0) {
-            val height = with(density) { room.bodyHeight.toDp() }
+            val height = with(density) { room.extraHeight.toDp() }
             if (index < dragged) room.above = height else room.below = height
             onClose()
         } else if (dragged == null) {

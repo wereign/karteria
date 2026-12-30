@@ -21,7 +21,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
@@ -46,6 +48,7 @@ internal fun numberStyle(): TextStyle =
  * One of the numbers of [item]. Going to the field selects its number, so typing replaces it. While
  * typing it may be empty or unfinished, and afterwards it shows what was saved.
  *
+ * It shows [shown] instead of the number, if there is any, while nobody is typing.
  * [steps] has to change whenever the number is changed in another way while it may be being typed.
  */
 @Composable
@@ -58,6 +61,7 @@ internal fun NumberField(
     onChange: (RoutineExercise) -> Unit,
     modifier: Modifier = Modifier,
     steps: Int = 0,
+    shown: String? = null,
 ) {
     val style = numberStyle()
     val color = KarteriaTheme.colors.ink
@@ -74,7 +78,7 @@ internal fun NumberField(
         }
     }
     BasicTextField(
-        value = typed ?: TextFieldValue(number),
+        value = typed ?: TextFieldValue(shown ?: number),
         onValueChange = { new ->
             if (target.allowed.matches(new.text)) {
                 val isChanged = new.text != (typed?.text ?: number)
@@ -85,11 +89,15 @@ internal fun NumberField(
         singleLine = true,
         textStyle = style.copy(color = color),
         cursorBrush = SolidColor(color),
-        keyboardOptions = KeyboardOptions(keyboardType = target.keyboard, imeAction = ImeAction.Next),
+        keyboardOptions = KeyboardOptions(keyboardType = target.keyboard, imeAction = if (target == Target.Rest) ImeAction.Done else ImeAction.Next),
         interactionSource = interactions,
         modifier = modifier
             .onFocusChanged { typed = if (it.isFocused) typed ?: TextFieldValue(number) else null }
-            .semantics { contentDescription = description },
+            .semantics {
+                contentDescription = description
+                // Says the new number after a step. While typing, the keyboard says enough.
+                if (typed == null) liveRegion = LiveRegionMode.Polite
+            },
         decorationBox = { field ->
             Box(
                 contentAlignment = Alignment.Center,

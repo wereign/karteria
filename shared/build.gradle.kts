@@ -47,6 +47,7 @@ kotlin {
             implementation(libs.compose.components.resources)
             implementation(libs.lifecycle.viewmodel.compose)
             implementation(libs.navigation.compose)
+            implementation(libs.navigationevent.compose)
             implementation(libs.androidx.room3.runtime)
             implementation(libs.androidx.sqlite.bundled)
             api(libs.kotlinx.coroutines.core)
@@ -65,7 +66,6 @@ kotlin {
                 implementation(libs.androidx.test.espresso)
                 implementation(libs.androidx.test.runner)
                 implementation(libs.compose.ui.test)
-                implementation(libs.navigationevent.compose)
                 implementation(libs.compose.ui.test.manifest)
                 implementation(libs.kotlin.test.junit)
             }
@@ -73,7 +73,6 @@ kotlin {
         jvmTest.dependencies {
             implementation(compose.desktop.currentOs)
             implementation(libs.compose.ui.test)
-            implementation(libs.navigationevent.compose)
         }
     }
 }

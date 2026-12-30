@@ -25,6 +25,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
@@ -130,12 +131,6 @@ class RoutineLibraryTest : LibraryTest() {
         waitForIdle()
     }
 
-    /** Taps a row of an open card, which opens or closes the numbers behind it. */
-    private fun ComposeUiTest.open(row: String) {
-        onNodeWithContentDescription("$row,", substring = true).performScrollTo().performClick()
-        waitForIdle()
-    }
-
     // WER-26
 
     @Test
@@ -183,12 +178,9 @@ class RoutineLibraryTest : LibraryTest() {
             tapCard("Bench press")
             replaceText("Name", "Press day")
             replaceText("Description", "Light")
-            open("Sets and reps of Bench press")
             replaceText("Sets of Bench press", "5")
             replaceText("Reps of Bench press", "6")
-            open("Weight of Bench press")
             replaceText("Weight of Bench press", "62,5")
-            open("Rest after Bench press")
             replaceText("Rest after Bench press", "120")
             onNodeWithText("3 exercises · 10 sets").assertExists()
 
@@ -208,16 +200,12 @@ class RoutineLibraryTest : LibraryTest() {
         library(LibraryTab.Routines) {
             edit("Push day")
             tapCard("Bench press")
-            open("Rest after Bench press")
-            // The keyboard stays away until the number itself is tapped.
-            input("Rest after Bench press").assertIsNotFocused()
             val rest = input("Rest after Bench press").performScrollTo()
             // Near the edge of the field, away from the number itself.
             rest.performTouchInput { click(Offset(4f, 4f)) }
             waitForIdle()
             assertEquals(TextRange(0, 2), rest.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange])
             rest.performTextInput("45")
-            open("Sets and reps of Bench press")
             val sets = input("Sets of Bench press")
             // A mouse click on the laptop, and another tap on Android.
             sets.performClick()
@@ -234,65 +222,53 @@ class RoutineLibraryTest : LibraryTest() {
             edit("Push day")
             tapCard("Bench press")
             fun step(direction: String, target: String, times: Int = 1) = repeat(times) {
-                onNodeWithContentDescription("$direction: $target").performScrollTo().performClick()
+                onNodeWithContentDescription("$direction $target for Bench press").performScrollTo().performClick()
                 waitForIdle()
             }
             fun bench() = saved().exercisesOf(push).first()
 
-            open("Sets and reps of Bench press")
-            step("Raise", "Sets of Bench press")
-            step("Lower", "Reps of Bench press", 2)
+            step("Increase", "sets")
+            step("Decrease", "reps", 2)
             assertEquals(5 to 6, bench().targetSets to bench().targetReps)
-            step("Lower", "Sets of Bench press", 7)
+            step("Decrease", "sets", 7)
             assertEquals(1, bench().targetSets)
 
-            open("Rest after Bench press")
-            step("Raise", "Rest after Bench press")
+            step("Increase", "rest")
             assertEquals(105, bench().restSeconds)
-            step("Lower", "Rest after Bench press", 9)
+            step("Decrease", "rest", 9)
             assertEquals(0, bench().restSeconds)
-            onNodeWithContentDescription("Rest after Bench press, Off").assertExists()
+            input("Rest after Bench press").assertTextEquals("Off")
 
-            open("Weight of Bench press")
             // Also while the number is being typed.
             replaceText("Weight of Bench press", "4")
-            step("Raise", "Weight of Bench press")
+            step("Increase", "weight")
             input("Weight of Bench press").assertTextEquals("6.5")
             assertEquals(Weight(6.5), bench().targetWeight)
-            step("Lower", "Weight of Bench press", 3)
+            step("Decrease", "weight", 3)
             assertNull(bench().targetWeight)
             input("Weight of Bench press").assertTextEquals("–", "")
-            onNodeWithContentDescription("Weight of Bench press, –").assertExists()
         }
     }
 
     @Test
-    fun onlyOneCardAndOneRowAreOpenAtATime() {
+    fun oneTapOpensACardReadyToEditAndOnlyOneIsOpen() {
         savePushDay()
         library(LibraryTab.Routines) {
             edit("Push day")
             onNodeWithText("Remove").assertDoesNotExist()
             tapCard("Bench press")
             card("Bench press").assert(hasStateDescription("Expanded"))
-            open("Sets and reps of Bench press")
-            open("Rest after Bench press")
-            onAllNodes(hasText("Done")).assertCountEquals(1)
-            input("Rest after Bench press").assertExists()
-            // Tapping the row again closes it, and so does Done.
-            open("Rest after Bench press")
-            onNodeWithText("Done").assertDoesNotExist()
-            open("Weight of Bench press")
-            onNodeWithText("Done").performScrollTo().performClick()
-            onNodeWithText("Done").assertDoesNotExist()
+            for ((label, value) in listOf("Sets of" to "4", "Reps of" to "8", "Weight of" to "60", "Rest after" to "1:30")) {
+                // The keyboard stays away until a number is tapped.
+                input("$label Bench press").assertTextEquals(value).assertIsNotFocused()
+            }
 
-            open("Weight of Bench press")
             tapCard("Lateral raise")
             card("Bench press").assert(hasStateDescription("Collapsed"))
-            // It opens without any of its numbers.
-            onNodeWithText("Done").assertDoesNotExist()
-            onNodeWithContentDescription("Remove Lateral raise").assertExists()
+            input("Sets of Bench press").assertDoesNotExist()
+            input("Sets of Lateral raise").assertExists()
             tapCard("Lateral raise")
-            onNodeWithContentDescription("Remove Lateral raise").assertDoesNotExist()
+            onNodeWithText("Remove").assertDoesNotExist()
         }
     }
 
@@ -314,12 +290,14 @@ class RoutineLibraryTest : LibraryTest() {
     @Test
     fun theNumbersGoBelowTheNameWhenTheyDoNotFitBesideIt() = runComposeUiTest {
         var width by mutableStateOf(260.dp)
+        var isOpen by mutableStateOf(false)
         setContent {
             Box(Modifier.width(width)) {
-                BesideOrBelow(
-                    gap = 10.dp,
-                    first = { Box(Modifier.widthIn(min = 90.dp).height(40.dp).testTag("name")) },
-                    second = { Box(Modifier.size(130.dp, 30.dp).testTag("numbers")) },
+                HeaderLayout(
+                    details = { Box(Modifier.widthIn(min = 90.dp).height(40.dp).testTag("name")) },
+                    numbers = { Box(Modifier.size(130.dp, 30.dp).testTag("numbers")) },
+                    title = if (isOpen) { { Box(Modifier.size(90.dp, 20.dp).testTag("title")) } } else null,
+                    onClosedHeight = { },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -333,6 +311,12 @@ class RoutineLibraryTest : LibraryTest() {
         assertEquals(0f, place("numbers").left.value, 0.9f)
         assertTrue(place("name").bottom <= place("numbers").top)
         assertEquals(130f, place("numbers").width.value, 0.9f)
+        // Opening leaves the name where it was, and hides the numbers.
+        val top = place("name").top
+        isOpen = true
+        waitForIdle()
+        assertEquals(top.value, place("title").top.value, 0.9f)
+        onNodeWithTag("numbers").assertIsNotDisplayed()
     }
 
     /** Whichever card is open, the grabbed one stays at the finger and in its place until the finger moves. */
@@ -366,14 +350,12 @@ class RoutineLibraryTest : LibraryTest() {
             edit("Push day")
             tapCard("Bench press")
             for (label in listOf("Sets of", "Reps of", "Weight of", "Rest after")) {
-                if (label != "Reps of") open(if (label == "Sets of") "Sets and reps of Bench press" else "$label Bench press")
                 input("$label Bench press").performScrollTo().performClick()
                 input("$label Bench press").performTextClearance()
             }
             input("Name").performScrollTo().performClick()
-            input("Rest after Bench press").assertTextEquals("0")
-            onNodeWithContentDescription("Sets and reps of Bench press, 1 × 1").assertExists()
-            onNodeWithContentDescription("Rest after Bench press, Off").assertExists()
+            card("Bench press").assertContentDescriptionEquals("Bench press, 1 set, 1 rep")
+            input("Rest after Bench press").assertTextEquals("Off")
             val bench = saved().exercisesOf(push).first()
             assertEquals(listOf(1, 1, 0), listOf(bench.targetSets, bench.targetReps, bench.restSeconds))
             assertNull(bench.targetWeight)
@@ -390,7 +372,6 @@ class RoutineLibraryTest : LibraryTest() {
             onNodeWithText("Added lb").assertExists()
             tapCard("Bench press")
             onNodeWithText("Weight (lb)").assertExists()
-            open("Weight of Bench press")
             replaceText("Weight of Bench press", "135")
             assertEquals("135", saved().exercisesOf(push).first().targetWeight?.format(WeightUnit.Pounds))
         }
@@ -714,7 +695,6 @@ class RoutineLibraryTest : LibraryTest() {
             waitFor("3 exercises · 9 sets")
             input("Name").assertTextEquals("Push day copy")
             tapCard("Bench press")
-            open("Sets and reps of Bench press")
             replaceText("Sets of Bench press", "9")
             replaceText("Name", "Other day")
             back()
