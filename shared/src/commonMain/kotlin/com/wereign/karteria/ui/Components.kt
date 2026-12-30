@@ -1,0 +1,148 @@
+package com.wereign.karteria.ui
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
+
+object Shapes {
+    val card = RoundedCornerShape(24.dp)
+    val heroCard = RoundedCornerShape(28.dp)
+    val input = RoundedCornerShape(18.dp)
+    val button = RoundedCornerShape(24.dp)
+}
+
+object Spacing {
+    val gap = 14.dp
+    val page = PaddingValues(start = 16.dp, top = 28.dp, end = 16.dp)
+}
+
+@Composable
+fun Card(modifier: Modifier = Modifier, shape: Shape = Shapes.card, content: @Composable BoxScope.() -> Unit) {
+    Box(modifier.clip(shape).background(KarteriaTheme.colors.card).padding(16.dp), content = content)
+}
+
+/** The main action of a page. */
+@Composable
+fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = KarteriaTheme.colors
+    ButtonBox(
+        text, onClick, modifier.fillMaxWidth().heightIn(min = 56.dp),
+        colors.primary, colors.onPrimary, KarteriaTheme.type.button,
+    )
+}
+
+@Composable
+fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = KarteriaTheme.colors
+    ButtonBox(
+        text, onClick, modifier.defaultMinSize(minHeight = 44.dp),
+        colors.raisedCard, colors.ink, KarteriaTheme.type.label,
+    )
+}
+
+@Composable
+private fun ButtonBox(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier,
+    background: Color,
+    content: Color,
+    style: TextStyle,
+) {
+    val interactions = remember { MutableInteractionSource() }
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .shrinkWhenPressed(interactions)
+            .focusOutline(interactions, Shapes.button)
+            .clip(Shapes.button)
+            .background(background)
+            .clickable(interactions, indication = null, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 8.dp),
+    ) {
+        Text(text, color = content, style = style)
+    }
+}
+
+/** A one-line text field. [label] is its accessible name. */
+@Composable
+fun TextInput(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+) {
+    val colors = KarteriaTheme.colors
+    val interactions = remember { MutableInteractionSource() }
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        singleLine = true,
+        textStyle = KarteriaTheme.type.body.tabular.copy(color = colors.ink),
+        cursorBrush = SolidColor(colors.ink),
+        keyboardOptions = keyboardOptions,
+        interactionSource = interactions,
+        modifier = modifier.semantics { contentDescription = label },
+        decorationBox = { field ->
+            Box(
+                contentAlignment = Alignment.CenterStart,
+                modifier = Modifier
+                    .height(52.dp)
+                    .border(1.dp, colors.strongLine, Shapes.input)
+                    .focusOutline(interactions, Shapes.input)
+                    .clip(Shapes.input)
+                    .padding(horizontal = 16.dp),
+            ) { field() }
+        },
+    )
+}
+
+/** Shows where keyboard focus is. */
+@Composable
+fun Modifier.focusOutline(interactions: InteractionSource, shape: Shape): Modifier {
+    val focused by interactions.collectIsFocusedAsState()
+    return if (focused) border(3.dp, KarteriaTheme.colors.focus, shape) else this
+}
+
+@Composable
+fun Modifier.shrinkWhenPressed(interactions: InteractionSource): Modifier {
+    val pressed by interactions.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.97f else 1f)
+    return graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+    }
+}
