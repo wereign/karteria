@@ -35,6 +35,9 @@ data class KarteriaType(
     val label: TextStyle,
 )
 
+/** For names in lists and other text that should stand out a little. */
+val TextStyle.strong: TextStyle get() = copy(fontWeight = FontWeight.SemiBold)
+
 /** Digits of equal width, so numbers line up and don't jump as they change. */
 val TextStyle.tabular: TextStyle get() = copy(fontFeatureSettings = "tnum")
 
@@ -71,7 +74,7 @@ fun KarteriaTheme(theme: Theme = Theme.Dark, content: @Composable () -> Unit) {
 @Composable
 private fun karteriaType(): KarteriaType {
     val headings = archivo(width = 125f, FontWeight.Bold, FontWeight.ExtraBold)
-    val text = archivo(width = 100f, FontWeight.Normal, FontWeight.SemiBold, FontWeight.Bold)
+    val text = archivo(width = 100f, FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold)
     return KarteriaType(
         h1 = TextStyle(
             fontFamily = headings,

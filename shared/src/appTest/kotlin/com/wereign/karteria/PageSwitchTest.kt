@@ -1,6 +1,9 @@
 package com.wereign.karteria
 
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -16,6 +19,7 @@ import androidx.navigationevent.NavigationEvent
 import androidx.navigationevent.NavigationEventDispatcher
 import androidx.navigationevent.NavigationEventDispatcherOwner
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import androidx.compose.ui.unit.dp
 import com.wereign.karteria.pages.Page
 import com.wereign.karteria.pages.PhoneLayout
 import com.wereign.karteria.ui.KarteriaTheme
@@ -47,7 +51,7 @@ class PageSwitchTest {
     private fun test(block: ComposeUiTest.(settled: Map<Page, IntArray>) -> Unit) = runComposeUiTest {
         setContent {
             CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides dispatcherOwner) {
-                KarteriaTheme { PhoneLayout() }
+                KarteriaTheme { PhoneLayout { Text("${it.route} page", Modifier.padding(top = (it.ordinal * 40).dp)) } }
             }
         }
         val settled = Page.entries.associateWith { page ->

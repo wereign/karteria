@@ -18,8 +18,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.wereign.karteria.data.Theme
-import com.wereign.karteria.pages.Page
-import com.wereign.karteria.pages.PageContent
+import com.wereign.karteria.pages.AccountPage
 import com.wereign.karteria.ui.KarteriaTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -38,7 +37,7 @@ class IconSettingTest {
     private val ComposeUiTest.switch get() = onNode(isToggleable())
 
     private fun ComposeUiTest.showAccount(icon: LauncherIcon?, theme: Theme = Theme.Dark) =
-        setContent { KarteriaTheme(theme) { PageContent(Page.Account, icon) } }
+        setContent { KarteriaTheme(theme) { AccountPage(icon) } }
 
     @Test
     fun theSwitchShowsAndChangesTheIconInBothDirections() = runComposeUiTest {

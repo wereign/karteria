@@ -9,7 +9,8 @@
         android:theme="@style/Theme.Karteria">
         <activity
             android:name=".KarteriaActivity"
-            android:exported="true" />
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize" />
 
         <!--
             The two launcher entries, for "Keep the icon red" on the Account page. One is on at a time.

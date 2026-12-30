@@ -6,8 +6,14 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Instant
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 
 /**
  * Everything kartería keeps on this device.
@@ -21,6 +27,9 @@ class KarteriaStore internal constructor(
 ) : AutoCloseable {
     private val dao = database.dao()
 
+    private val changes = Channel<suspend () -> Unit>(Channel.UNLIMITED)
+    private val changing = CoroutineScope(Dispatchers.Default).launch { for (change in changes) change() }
+
     val exercises: Flow<List<Exercise>> = dao.observeExercises()
     val routines: Flow<List<Routine>> = dao.observeRoutines()
 
@@ -29,6 +38,9 @@ class KarteriaStore internal constructor(
 
     /** The defaults until someone changes a setting, so a new device can't overwrite synced settings. */
     val settings: Flow<Settings> = dao.observeSettings(Settings.ID).map { it ?: Settings() }
+
+    /** The exercises of every routine, in order. */
+    val allRoutineExercises: Flow<List<RoutineExercise>> = dao.observeAllRoutineExercises()
 
     fun routineExercises(routineId: String): Flow<List<RoutineExercise>> = dao.observeRoutineExercises(routineId)
     fun workoutExercises(workoutId: String): Flow<List<WorkoutExercise>> = dao.observeWorkoutExercises(workoutId)
@@ -137,7 +149,27 @@ class KarteriaStore internal constructor(
         workout
     }
 
-    override fun close() = database.close()
+    /**
+     * Makes a [change] in the background, even if the screen that asked for it closes meanwhile.
+     * Changes are made one at a time, in the order they were asked for.
+     */
+    fun change(change: suspend KarteriaStore.() -> Unit) {
+        changes.trySend { change() }
+    }
+
+    /** Runs [block] after every earlier [change], and returns its result. */
+    suspend fun <R> afterChanges(block: suspend KarteriaStore.() -> R): R {
+        val result = CompletableDeferred<Result<R>>()
+        changes.send { result.complete(runCatching { block() }) }
+        return result.await().getOrThrow()
+    }
+
+    /** Finishes the changes already asked for first. */
+    override fun close() {
+        changes.close()
+        runBlocking { changing.join() }
+        database.close()
+    }
 
     private suspend fun <R> write(block: suspend () -> R): R = database.withWriteTransaction { block() }
 

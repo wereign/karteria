@@ -97,6 +97,9 @@ internal interface KarteriaDao {
     @Query("SELECT * FROM routine WHERE deleted = 0 ORDER BY name COLLATE NOCASE, id")
     fun observeRoutines(): Flow<List<Routine>>
 
+    @Query("SELECT * FROM routine_exercise WHERE deleted = 0 ORDER BY routine_id, position, id")
+    fun observeAllRoutineExercises(): Flow<List<RoutineExercise>>
+
     @Query("SELECT * FROM routine_exercise WHERE routine_id = :routineId AND deleted = 0 ORDER BY position, id")
     fun observeRoutineExercises(routineId: String): Flow<List<RoutineExercise>>
 

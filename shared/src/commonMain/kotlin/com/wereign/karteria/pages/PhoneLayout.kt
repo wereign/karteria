@@ -7,12 +7,15 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -32,6 +35,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.navigation.NamedNavArgument
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -42,15 +48,22 @@ import com.wereign.karteria.ui.Shapes
 import com.wereign.karteria.ui.focusOutline
 import com.wereign.karteria.ui.shrinkWhenPressed
 
-/** The pages with a navigation bar below. Back goes to Workout first, and from there leaves the app. */
+private val BAR_HEIGHT = 76.dp
+
+/**
+ * The pages with a navigation bar below. Back goes to Workout first, and from there leaves the app.
+ * [screens] are opened on top of a page. They use the whole window, without the bar.
+ */
 @Composable
 fun PhoneLayout(
     navController: NavHostController = rememberNavController(),
     startPage: Page = Page.Workout,
-    pageContent: @Composable (Page) -> Unit = { PageContent(it) },
+    screens: NavGraphBuilder.() -> Unit = {},
+    pageContent: @Composable (Page) -> Unit,
 ) {
     val current by navController.currentBackStackEntryAsState()
-    val selected = Page.entries.find { it.route == current?.destination?.route } ?: Page.Workout
+    val route = current?.destination?.route ?: Page.Workout.route
+    val selected = Page.entries.find { it.route == route }
 
     Column(Modifier.fillMaxSize().background(KarteriaTheme.colors.background)) {
         NavHost(
@@ -67,18 +80,31 @@ fun PhoneLayout(
             predictivePopExitTransition = { ExitTransition.None },
         ) {
             for (page in Page.entries) {
-                composable(page.route) {
-                    // Both pages exist for a moment while switching, so each one hides what is behind it.
-                    Box(Modifier.fillMaxSize().background(KarteriaTheme.colors.background)) { pageContent(page) }
-                }
+                screen(page.route) { Box(Modifier.fillMaxSize().aboveKeyboard()) { pageContent(page) } }
             }
+            screens()
         }
-        NavigationBar(selected, onSelect = navController::open)
+        if (selected != null) NavigationBar(selected, onSelect = navController::open)
     }
 
     // Opened on top of Workout, so back still goes there.
     LaunchedEffect(Unit) { if (startPage != Page.Workout) navController.open(startPage) }
 }
+
+/** Switching shows both screens for a moment, so each one hides what is behind it. */
+internal fun NavGraphBuilder.screen(
+    route: String,
+    arguments: List<NamedNavArgument> = emptyList(),
+    content: @Composable (NavBackStackEntry) -> Unit,
+) = composable(route, arguments) { entry ->
+    Box(Modifier.fillMaxSize().background(KarteriaTheme.colors.background)) { content(entry) }
+}
+
+/** The keyboard first covers the navigation bar, and only what it covers beyond that needs room. */
+@Composable
+private fun Modifier.aboveKeyboard() = consumeWindowInsets(WindowInsets.navigationBars)
+    .consumeWindowInsets(PaddingValues(bottom = BAR_HEIGHT))
+    .imePadding()
 
 /** Keeps only Workout underneath, and saves the state of the page being left. */
 private fun NavHostController.open(page: Page) = navigate(page.route) {
@@ -95,7 +121,7 @@ private fun NavigationBar(selected: Page, onSelect: (Page) -> Unit) {
         Row(
             horizontalArrangement = Arrangement.SpaceAround,
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().height(75.dp).padding(horizontal = 8.dp).selectableGroup(),
+            modifier = Modifier.fillMaxWidth().height(BAR_HEIGHT - 1.dp).padding(horizontal = 8.dp).selectableGroup(),
         ) {
             for (page in Page.entries) {
                 NavigationItem(page, page == selected, onClick = { onSelect(page) })

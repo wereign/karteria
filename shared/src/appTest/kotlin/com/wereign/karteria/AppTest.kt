@@ -87,7 +87,7 @@ class AppTest {
         lateinit var navController: NavHostController
         setContent {
             navController = rememberNavController()
-            KarteriaTheme { PhoneLayout(navController) }
+            KarteriaTheme { PhoneLayout(navController) { Text(it.route) } }
         }
         for (page in listOf(Page.History, Page.Library, Page.Account)) tab(page).performClick()
         runOnIdle { assertTrue(navController.popBackStack()) }
@@ -100,7 +100,7 @@ class AppTest {
         lateinit var navController: NavHostController
         setContent {
             navController = rememberNavController()
-            KarteriaTheme { PhoneLayout(navController, startPage = Page.Account) }
+            KarteriaTheme { PhoneLayout(navController, startPage = Page.Account) { Text(it.route) } }
         }
         tab(Page.Account).assertIsSelected()
         runOnIdle { assertTrue(navController.popBackStack()) }

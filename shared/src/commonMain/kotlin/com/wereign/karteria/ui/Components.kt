@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,7 +32,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 object Shapes {
     val card = RoundedCornerShape(24.dp)
@@ -59,6 +60,16 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
     ButtonBox(
         text, onClick, modifier.fillMaxWidth().heightIn(min = 56.dp),
         colors.primary, colors.onPrimary, KarteriaTheme.type.button,
+    )
+}
+
+/** The main action of a screen when it sits in the header. */
+@Composable
+fun SmallPrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = KarteriaTheme.colors
+    ButtonBox(
+        text, onClick, modifier.defaultMinSize(minHeight = 44.dp),
+        colors.primary, colors.onPrimary, KarteriaTheme.type.button.copy(fontSize = 16.sp),
     )
 }
 
@@ -95,13 +106,20 @@ private fun ButtonBox(
     }
 }
 
-/** A one-line text field. [label] is its accessible name. */
+/**
+ * A text field. [label] is its accessible name, and [isWrong] marks it as needing attention.
+ * It has one line unless [minLines] asks for more.
+ */
 @Composable
 fun TextInput(
     value: String,
     onValueChange: (String) -> Unit,
     label: String,
     modifier: Modifier = Modifier,
+    placeholder: String = "",
+    style: TextStyle = KarteriaTheme.type.body.copy(fontWeight = FontWeight.Medium),
+    minLines: Int = 1,
+    isWrong: Boolean = false,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
 ) {
     val colors = KarteriaTheme.colors
@@ -109,8 +127,9 @@ fun TextInput(
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
-        singleLine = true,
-        textStyle = KarteriaTheme.type.body.tabular.copy(color = colors.ink),
+        singleLine = minLines == 1,
+        minLines = minLines,
+        textStyle = style.tabular.copy(color = colors.ink),
         cursorBrush = SolidColor(colors.ink),
         keyboardOptions = keyboardOptions,
         interactionSource = interactions,
@@ -119,14 +138,26 @@ fun TextInput(
             Box(
                 contentAlignment = Alignment.CenterStart,
                 modifier = Modifier
-                    .height(52.dp)
-                    .border(1.dp, colors.strongLine, Shapes.input)
-                    .focusOutline(interactions, Shapes.input)
-                    .clip(Shapes.input)
-                    .padding(horizontal = 16.dp),
-            ) { field() }
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp)
+                    .fieldBox(interactions, isWrong)
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+            ) {
+                if (value.isEmpty()) Text(placeholder, color = colors.muted, style = style)
+                field()
+            }
         },
     )
+}
+
+/** The look shared by everything that takes input. */
+@Composable
+internal fun Modifier.fieldBox(interactions: InteractionSource, isWrong: Boolean = false): Modifier {
+    val colors = KarteriaTheme.colors
+    return border(if (isWrong) 2.dp else 1.dp, if (isWrong) colors.danger else colors.strongLine, Shapes.input)
+        .focusOutline(interactions, Shapes.input)
+        .clip(Shapes.input)
+        .background(colors.card)
 }
 
 @Composable
